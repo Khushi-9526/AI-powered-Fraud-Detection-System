@@ -10,25 +10,27 @@ Secured by isolated access portals and **RFC 6238 Time-based One-Time Password (
 ## 📝 Project Overview and Features
 
 ### ☕ 1. Java Spring Boot 3 REST Backend Architecture
-* **Controller Layer:** Clean RESTful endpoints (`AuthController`, `TransactionController`, `AdminController`) handling payload validation and status codes.
-* **Service Layer:** `FraudDetectionEngine.java` computes multi-vector anomaly scores across 6 dimensions (Amount Z-score deviation, Velocity frequency, Sanctions/Geo drift, Merchant category, Device fingerprint, and Behavioral ensemble).
-* **Data Persistence Layer:** Spring Data JPA entities (`Transaction`, `FraudAlert`, `SystemConfig`) backed by embedded H2 for instant local development and MySQL for production.
-* **Google Authenticator (RFC 6238):** Native Java HMAC-SHA1 TOTP verification engine with clock-skew drift tolerance.
+* **Controller & Exception Layer:** Clean RESTful endpoints (`AuthController`, `TransactionController`, `AdminController`) backed by centralized `@RestControllerAdvice` (`GlobalExceptionHandler`) and Jakarta Bean Validation.
+* **Service & Explainable AI Layer:** `FraudDetectionEngine.java` computes multi-vector anomaly scores across 6 dimensions (Amount Z-score deviation, Velocity frequency, Sanctions/Geo drift, Merchant category, Device fingerprint, and Behavioral ensemble) and generates Explainable AI (XAI) feature attribution with counterfactual guidance.
+* **Real-Time Alert Streaming:** `AlertStreamService.java` broadcasts newly detected high-risk alerts over Server-Sent Events (SSE) to connected SOC officers.
+* **Data Persistence Layer:** Spring Data JPA entities (`UserAccount`, `Transaction`, `FraudAlert`, `CaseNote`, `SystemConfig`) backed by embedded H2 for local development and MySQL 8.x for production.
+* **Security & Per-User TOTP (RFC 6238):** Stateless Spring Security 6 with `JwtAuthenticationFilter` (HS256 signed JWTs), BCrypt password hashing, strict RBAC (`@PreAuthorize`), resource-ownership checks, and per-user Base32 TOTP verification with constant-time comparison.
 
-### 🔐 2. Dual-Role Access & 2FA Gateway
-* **Isolated Client vs Security Portals:** Strict segregation between Cardholder Financial Accounts and Tier-3 Security Operations.
-* **Profile Auto-Detection:** Automatically maps credentials to verified cardholder profiles.
-* **Google Authenticator (TOTP):** 30-second live rotating countdown timer and 6-digit verification code.
+### 🔐 2. Dual-Role Access, Enrollment & 2FA Gateway
+* **Isolated Client vs Security Portals:** Server-enforced segregation between `ROLE_USER` Cardholder accounts and `ROLE_ADMIN` Security Operations—never trusting client-submitted roles.
+* **First-Run Admin Setup & Least-Privilege Registration:** One-time `/api/v1/auth/bootstrap-admin` claim that locks permanently once initialized, plus self-registration that strictly assigns `ROLE_USER`.
+* **Per-User Google Authenticator (TOTP):** Generates a unique 160-bit Base32 secret per account with an `otpauth://` enrollment URI and 30-second rotating verification window.
 
 ### 💳 3. User Dashboard (Client Banking Portal)
 * **Real-Time Transaction Alerts:** Instant notifications with threat severity scores (Low, Medium, High, Critical).
-* **One-Click Resolution:** Immediate cardholder actions to **Verify Transaction** or **Dispute & Freeze Card**.
+* **One-Click Resolution:** Immediate cardholder actions to **Verify Transaction** or **Dispute & Freeze Card** (strictly ownership-verified).
 * **Transaction Simulator:** Interactive sandbox to test payments against multi-vector ML anomaly scoring with sub-15ms inference.
-* **Transaction Ledger:** Historical transaction trail with risk levels and payment outcomes.
+* **Transaction Ledger:** Authenticated, user-scoped transaction history with risk levels and payment outcomes.
 
 ### 🛡️ 4. Admin Dashboard (Security Operations Console)
-* **Configuration Settings:** Sliders to adjust autonomous interception thresholds (Auto-Block ceiling, review floor, velocity limits) with real-time deployment confirmation banners.
-* **Detection Reports & Analytics:** 24-hour volume vs anomaly timelines, merchant distribution, risk score density histograms, and suspicious case audit logs with CSV export.
+* **Detection Reports & Analytics:** 24-hour volume vs anomaly timelines, merchant distribution, risk score density histograms, and suspicious case audit logs.
+* **Team Cases & Explainable AI (XAI):** Assign fraud cases across SOC analysts, post timestamped investigation handoff notes (`CaseNote`), inspect per-vector XAI attribution & counterfactuals, and export formula-safe CSV audit reports.
+* **Configuration Settings:** Validated sliders to adjust autonomous interception thresholds (Auto-Block ceiling, review floor, velocity limits) with authenticated operator attribution.
 * **Algorithm Management:** Multi-model benchmarking (Random Forest v4.2, Isolation Forest, XGBoost), live Confusion Matrix (TP, FP, TN, FN), and dynamic model retraining feedback loops.
 
 ---
@@ -38,12 +40,12 @@ Secured by isolated access portals and **RFC 6238 Time-based One-Time Password (
 ### Backend (Java Ecosystem)
 * **Core Language:** Java 21 LTS
 * **Framework:** Spring Boot 3.2.4
-* **Security:** Spring Security 6.x (Stateless REST, CORS, RFC 6238 TOTP)
+* **Security:** Spring Security 6.x (HS256 Bearer JWT Filter, BCrypt, `@PreAuthorize` RBAC, Explicit CORS, Per-User RFC 6238 TOTP)
 * **ORM & Persistence:** Spring Data JPA / Hibernate 6.x
 * **Database:** Embedded H2 Database (In-Memory for Dev) / MySQL 8.x Connector
-* **Validation:** Jakarta Bean Validation (Hibernate Validator)
-* **Build Tool:** Apache Maven 3.9+ (`pom.xml`)
-* **Testing:** JUnit 5 & Mockito
+* **Validation & Error Handling:** Jakarta Bean Validation & Centralized `GlobalExceptionHandler`
+* **Build & Coverage Tool:** Apache Maven 3.9+ (`pom.xml`) with JaCoCo (`0.8.12`)
+* **Testing:** JUnit 5, Mockito & Spring MockMvc (`FraudDetectionEngineTest`, `SecurityControlsTest`, `FraudWorkflowIntegrationTest`)
 
 ### Frontend & Visuals
 * **Client Framework:** React 19 + TypeScript
