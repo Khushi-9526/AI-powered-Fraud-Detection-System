@@ -18,14 +18,11 @@ import {
   ModelFeedback
 } from './types/fraud';
 import { Info, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { AuthSession, authorizedFetch } from './services/authClient';
 
 export default function App() {
-  // Session State: null means user is on the Initial Login Portal Gateway
-  const [currentUser, setCurrentUser] = useState<{
-    role: 'ADMIN' | 'USER';
-    name: string;
-    accountNumber?: string;
-  } | null>(null);
+  // Session State held strictly in React memory (never persisted to localStorage/sessionStorage)
+  const [currentUser, setCurrentUser] = useState<AuthSession | null>(null);
 
   const [systemConfig, setSystemConfig] = useState<SystemConfig>(initialSystemConfig);
   const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
@@ -44,17 +41,39 @@ export default function App() {
     }, 4500);
   };
 
-  const handleLogin = (role: 'ADMIN' | 'USER', name: string, accountNumber?: string) => {
-    setCurrentUser({ role, name, accountNumber });
-    showToast(`Authenticated successfully as ${name}`, 'success');
+  const handleLogin = (session: AuthSession) => {
+    setCurrentUser(session);
+    showToast(`Authenticated successfully as ${session.name}`, 'success');
   };
 
   const handleLogout = () => {
     setCurrentUser(null);
-    showToast('Signed out. Returned to Access Verification Gateway.', 'info');
+    showToast('Signed out. Session token cleared from memory.', 'info');
   };
 
-  const handleSaveConfig = (updated: SystemConfig) => {
+  const handleSaveConfig = async (updated: SystemConfig) => {
+    if (currentUser?.backendConnected && currentUser.token) {
+      try {
+        const res = await authorizedFetch('/api/v1/admin/config', currentUser.token, {
+          method: 'POST',
+          body: JSON.stringify({
+            riskThresholdLow: updated.riskThresholdLow,
+            riskThresholdHigh: updated.riskThresholdHigh,
+            maxSingleTransactionAmount: updated.maxSingleTransactionAmount,
+            velocityLimitPer5Min: updated.velocityLimitPer5Min,
+            autoBlockAboveScore: updated.autoBlockAboveScore,
+            require2FAAboveAmount: updated.require2FAAboveAmount,
+            aiModelType: activeModel.name,
+          }),
+        });
+        if (!res.ok) {
+          showToast('Authorization failed while updating risk thresholds.', 'alert');
+          return;
+        }
+      } catch {
+        // Fallback to local state when backend is unreachable
+      }
+    }
     setSystemConfig(updated);
     showToast(`System Configuration v${updated.version} deployed to active gateways.`, 'success');
   };
@@ -191,9 +210,13 @@ export default function App() {
           <AdminDashboard
             systemConfig={systemConfig}
             transactions={transactions}
+            alerts={alerts}
             models={models}
             activeModel={activeModel}
             feedbacks={feedbacks}
+            currentAdminName={currentUser.name}
+            authToken={currentUser.token}
+            backendConnected={currentUser.backendConnected}
             onSaveConfig={handleSaveConfig}
             onResetDefaults={handleResetDefaults}
             onAddFeedback={handleAddFeedback}

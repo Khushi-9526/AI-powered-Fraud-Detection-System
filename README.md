@@ -53,16 +53,27 @@ Secured by isolated access portals and **RFC 6238 Time-based One-Time Password (
 * **Build Tooling:** Vite & Node.js
 
 ### API Endpoints
-| HTTP Method | Endpoint | Description |
-| :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/login` | Dual-portal authentication with Google Authenticator TOTP |
-| `GET` | `/api/v1/auth/totp/sample` | Generates active rotating sample TOTP code |
-| `POST` | `/api/v1/transactions/analyze` | Real-time payment ingestion and multi-vector ML anomaly scoring |
-| `GET` | `/api/v1/transactions/user/{id}` | Fetches user transaction history and risk status |
-| `POST` | `/api/v1/transactions/alerts/{id}/resolve` | Cardholder alert resolution (Verify / Freeze Card) |
-| `GET` | `/api/v1/admin/config` | Retrieves active fraud rule thresholds |
-| `POST` | `/api/v1/admin/config` | Saves updated risk thresholds and rule parameters |
-| `GET` | `/api/v1/admin/metrics` | Retrieves JVM telemetry, active threads, and detection counts |
+| HTTP Method | Endpoint | Access | Description |
+| :--- | :--- | :--- | :--- |
+| `GET` | `/api/v1/auth/bootstrap-status` | Public | Checks whether the initial administrator account has been initialized |
+| `POST` | `/api/v1/auth/bootstrap-admin` | Public (One-Time) | Provisions the initial `ADMIN` account with BCrypt password & personal TOTP secret; locks once claimed |
+| `POST` | `/api/v1/auth/register` | Public | Registers a standard `USER` cardholder account with a unique per-user TOTP secret |
+| `POST` | `/api/v1/auth/login` | Public | Verifies stored BCrypt password + per-user RFC 6238 TOTP and issues a signed HS256 JWT |
+| `GET` | `/api/v1/auth/me` | Authenticated | Returns the verified identity from the Bearer JWT |
+| `POST` | `/api/v1/transactions/analyze` | `USER` / `ADMIN` | Real-time payment ingestion and ML anomaly scoring (bound to caller ownership) |
+| `GET` | `/api/v1/transactions/me` | `USER` / `ADMIN` | Fetches transaction history for the authenticated user |
+| `GET` | `/api/v1/transactions/user/{id}` | Owner or `ADMIN` | Fetches transaction history after enforcing caller ownership or `ROLE_ADMIN` |
+| `GET` | `/api/v1/transactions/alerts/me` | `USER` / `ADMIN` | Fetches fraud alerts for the authenticated user |
+| `POST` | `/api/v1/transactions/alerts/{id}/resolve` | Owner or `ADMIN` | Resolves an alert after verifying ownership (`VERIFIED`, `DISPUTED`, `BLOCKED`) |
+| `GET` | `/api/v1/admin/config` | `ADMIN` only | Retrieves active fraud rule thresholds |
+| `POST` | `/api/v1/admin/config` | `ADMIN` only | Validates and saves updated risk thresholds with authenticated operator attribution |
+| `GET` | `/api/v1/admin/transactions/{id}/explain` | `ADMIN` only | **Explainable AI (XAI)**: per-vector risk contribution percentages & counterfactual guidance |
+| `GET` | `/api/v1/admin/alerts/stream` | `ADMIN` only | **Real-Time SSE Stream**: pushes live fraud alerts to connected SOC analysts |
+| `GET` | `/api/v1/admin/cases/{alertId}/notes` | `ADMIN` only | Retrieves chronological SOC team investigation & handoff notes |
+| `POST` | `/api/v1/admin/cases/{alertId}/notes` | `ADMIN` only | Adds a validated analyst note attributed to the signed-in admin |
+| `PATCH` | `/api/v1/admin/cases/{alertId}/assign` | `ADMIN` only | Assigns a fraud alert to a teammate and updates workflow status (`OPEN` / `INVESTIGATING` / `ESCALATED` / `RESOLVED`) |
+| `GET` | `/api/v1/admin/reports/export.csv` | `ADMIN` only | Downloads RFC 4180 audit CSV with spreadsheet formula-injection neutralization |
+| `GET` | `/api/v1/admin/metrics` | `ADMIN` only | Retrieves JVM telemetry, active SSE subscribers, and detection counts |
 
 ---
 
@@ -87,9 +98,7 @@ mvn clean install
 mvn spring-boot:run
 ```
 * **Application URL:** [http://localhost:8080](http://localhost:8080)
-* **Embedded H2 Database Console:** [http://localhost:8080/h2-console](http://localhost:8080/h2-console)  
-  * *JDBC URL:* `jdbc:h2:mem:frauddb` | *User:* `sa` | *Password:* `password`
-* **Actuator Health Metrics:** [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health)
+* **Actuator Health Endpoint:** [http://localhost:8080/actuator/health](http://localhost:8080/actuator/health)
 
 ### 3. Running the Client Development Server Standalone
 ```bash
@@ -101,24 +110,26 @@ npm run dev
 ```
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
-### 4. Running Java Unit Tests
+### 4. Running Java Unit, Security & Integration Tests with JaCoCo Coverage
 ```bash
-# Run JUnit 5 test suite for Fraud Detection Engine & TOTP
-mvn test
+# Run JUnit 5 & Spring MockMvc suites (FraudDetectionEngineTest, SecurityControlsTest, FraudWorkflowIntegrationTest)
+mvn clean test jacoco:report
+
+# Open the generated HTML coverage report:
+# target/site/jacoco/index.html
 ```
 
 ---
 
-## 🤝 How to Contribute and Report Issues
-1. **Fork the Repository:** Create a new feature branch (`git checkout -b feature/java-ml-enhancement`).
-2. **Commit Changes:** Use conventional commit messages (`git commit -m 'feat(engine): add isolation forest tree depth tuning'`).
-3. **Verify Tests:** Ensure all tests pass (`mvn test` and `npm run lint`).
-4. **Submit Pull Request:** Open a PR describing changes, architectural rationale, and performance benchmarks.
-5. **Report Issues:** Open an issue ticket with stack traces, sample JSON payloads, and reproduction steps.
+## 🤝 Teamwork, CI/CD & Collaboration
+* **Contribution & Review Workflow:** See [`CONTRIBUTING.md`](CONTRIBUTING.md) for branching conventions, Conventional Commits, and peer review checklists.
+* **Automated Quality Gate:** GitHub Actions (`.github/workflows/ci.yml`) runs Java 21 `mvn test jacoco:report` and React `npm run lint && npm run build` on every push and pull request.
+* **Templates:** Standardized `.github/PULL_REQUEST_TEMPLATE.md` and `.github/ISSUE_TEMPLATE/bug_report.md` keep team reviews and defect tracking consistent.
+* **In-App SOC Collaboration:** Administrators can assign cases across analysts and record timestamped investigation handoffs under the **Team Cases & XAI** tab.
 
 ---
 
 ## 🔥 Conclusion and License
-The **AI-Powered Fraud Detection System** demonstrates a production-grade Java 21 and Spring Boot 3 enterprise application that bridges the gap between machine learning anomaly detection and critical financial operations. It delivers sub-second transaction safety for cardholders and high-precision security controls for financial risk analysts.
+The **AI-Powered Fraud Detection System** demonstrates a production-grade Java 21 and Spring Boot 3 enterprise application combining real-time multi-vector fraud scoring, Explainable AI (XAI), live SSE alert streaming, SOC team case collaboration, and full JUnit 5 / MockMvc test coverage.
 
 Released under the **Apache-2.0 License**.

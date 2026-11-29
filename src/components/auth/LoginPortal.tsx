@@ -11,128 +11,214 @@ import {
   KeyRound,
   ArrowLeft,
   AlertCircle,
-  Maximize2,
-  ZoomIn,
-  ZoomOut
+  UserPlus,
+  Copy,
+  Check
 } from 'lucide-react';
+import {
+  AuthSession,
+  EnrollmentResult,
+  bootstrapAdminAccount,
+  checkBootstrapStatus,
+  generateTotpForSecret,
+  loginAccount,
+  registerCardholderAccount
+} from '../../services/authClient';
 
 interface Props {
-  onLogin: (role: 'ADMIN' | 'USER', name: string, accountNumber?: string) => void;
+  onLogin: (session: AuthSession) => void;
 }
-
-const KNOWN_USER_PROFILES = [
-  { name: 'Alexander Wright', account: '4829-9021-3310', tier: 'Premier Checking', balance: '$24,850.00' },
-  { name: 'Elena Rostova', account: '9012-4421-1189', tier: 'Private Wealth', balance: '$68,400.00' },
-  { name: 'Marcus Sterling', account: '6773-8841-2094', tier: 'Commercial Business', balance: '$115,200.00' },
-  { name: 'Sarah Jenkins', account: '1290-7714-5542', tier: 'Executive Checking', balance: '$42,100.00' }
-];
 
 export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
   const [selectedPortal, setSelectedPortal] = useState<'ADMIN' | 'USER'>('USER');
-
-  // Step state: 'CREDENTIALS' -> 'OTP'
+  const [mode, setMode] = useState<'SIGN_IN' | 'ENROLL'>('SIGN_IN');
   const [loginStep, setLoginStep] = useState<'CREDENTIALS' | 'OTP'>('CREDENTIALS');
 
-  // User form state
-  const [userNameInput, setUserNameInput] = useState('Alexander Wright');
-  const [accountNumberInput, setAccountNumberInput] = useState('4829-9021-3310');
-  const [userPassword, setUserPassword] = useState('password123');
+  // Bootstrap status for one-time Admin claim
+  const [adminInitialized, setAdminInitialized] = useState<boolean>(false);
+  const [statusLoading, setStatusLoading] = useState<boolean>(true);
 
-  // Admin form state
-  const [adminIdInput, setAdminIdInput] = useState('Sarah Vance (Chief Risk Officer)');
-  const [adminPin, setAdminPin] = useState('admin987');
+  // Sign-in form state (no hardcoded passwords)
+  const [identifierInput, setIdentifierInput] = useState('');
+  const [passwordInput, setPasswordInput] = useState('');
 
-  // Google Authenticator / OTP state
+  // Enrollment / First-run setup form state
+  const [enrollUsername, setEnrollUsername] = useState('');
+  const [enrollFullName, setEnrollFullName] = useState('');
+  const [enrollAccountNumber, setEnrollAccountNumber] = useState('');
+  const [enrollPassword, setEnrollPassword] = useState('');
+  const [enrolledProfile, setEnrolledProfile] = useState<EnrollmentResult | null>(null);
+  const [liveEnrolledTotp, setLiveEnrolledTotp] = useState<string>('');
+  const [copiedSecret, setCopiedSecret] = useState<boolean>(false);
+
+  // TOTP step state (no hardcoded bypass code)
   const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
-  const [otpTimer, setOtpTimer] = useState<number>(30);
-  const [otpError, setOtpError] = useState<string | null>(null);
-  const [isVerifying, setIsVerifying] = useState<boolean>(false);
+  const [otpTimer, setOtpTimer] = useState<number>(30 - (Math.floor(Date.now() / 1000) % 30));
+  const [formError, setFormError] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  // Rotating 30s OTP countdown timer simulation
   useEffect(() => {
-    if (loginStep === 'OTP') {
-      const interval = setInterval(() => {
-        setOtpTimer(prev => (prev <= 1 ? 30 : prev - 1));
-      }, 1000);
-      return () => clearInterval(interval);
+    let active = true;
+    checkBootstrapStatus().then(status => {
+      if (!active) return;
+      setAdminInitialized(status.adminInitialized);
+      setStatusLoading(false);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Live 30-second RFC 6238 countdown & code calculation ONLY for the user's just-enrolled personal secret
+  useEffect(() => {
+    const updateClock = async () => {
+      const remaining = 30 - (Math.floor(Date.now() / 1000) % 30);
+      setOtpTimer(remaining);
+      if (enrolledProfile?.totpSecret) {
+        try {
+          const code = await generateTotpForSecret(enrolledProfile.totpSecret);
+          setLiveEnrolledTotp(code);
+        } catch {
+          setLiveEnrolledTotp('');
+        }
+      }
+    };
+
+    updateClock();
+    const interval = setInterval(updateClock, 1000);
+    return () => clearInterval(interval);
+  }, [enrolledProfile]);
+
+  const handlePortalSwitch = (portal: 'ADMIN' | 'USER') => {
+    setSelectedPortal(portal);
+    setFormError(null);
+    setLoginStep('CREDENTIALS');
+    setEnrolledProfile(null);
+    if (portal === 'ADMIN' && !adminInitialized) {
+      setMode('ENROLL');
+    } else {
+      setMode('SIGN_IN');
     }
-  }, [loginStep]);
+  };
 
-  // Auto-detect user details
-  const matchedUser = KNOWN_USER_PROFILES.find(
-    p => p.name.toLowerCase() === userNameInput.trim().toLowerCase() ||
-         p.account.replace(/[-\s]/g, '') === accountNumberInput.replace(/[-\s]/g, '')
-  );
+  const handleEnrollSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError(null);
+    setIsSubmitting(true);
 
-  const detectedUserName = userNameInput.trim() || 'Alexander Wright';
-  const detectedAccountNumber = accountNumberInput.trim() || '4829-9021-3310';
-  const detectedUserTier = matchedUser ? matchedUser.tier : 'Verified Client Account';
+    try {
+      let result: EnrollmentResult;
+      if (selectedPortal === 'ADMIN') {
+        result = await bootstrapAdminAccount(enrollUsername, enrollFullName, enrollPassword);
+        setAdminInitialized(true);
+      } else {
+        result = await registerCardholderAccount(
+          enrollUsername,
+          enrollFullName,
+          enrollAccountNumber,
+          enrollPassword
+        );
+      }
 
-  const handleUserSelectPreset = (profile: typeof KNOWN_USER_PROFILES[0]) => {
-    setUserNameInput(profile.name);
-    setAccountNumberInput(profile.account);
+      setEnrolledProfile(result);
+      setIdentifierInput(result.username);
+      setPasswordInput(enrollPassword);
+      setEnrollPassword('');
+    } catch (err: any) {
+      setFormError(err?.message || 'Account enrollment failed.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleProceedToOtp = (e: React.FormEvent) => {
     e.preventDefault();
-    setOtpError(null);
+    setFormError(null);
+    if (!identifierInput.trim() || !passwordInput) {
+      setFormError('Please enter both your account identifier and password.');
+      return;
+    }
     setOtpDigits(['', '', '', '', '', '']);
     setLoginStep('OTP');
   };
 
   const handleOtpChange = (index: number, value: string) => {
-    if (value.length > 1) {
-      value = value.slice(-1);
+    const numeric = value.replace(/\D/g, '');
+    if (numeric.length > 1) {
+      const chars = numeric.slice(0, 6).split('');
+      const updated = [...otpDigits];
+      chars.forEach((c, offset) => {
+        if (index + offset < 6) updated[index + offset] = c;
+      });
+      setOtpDigits(updated);
+      setFormError(null);
+      const nextIdx = Math.min(5, index + chars.length);
+      document.getElementById(`otp-input-${nextIdx}`)?.focus();
+      return;
     }
-    const newDigits = [...otpDigits];
-    newDigits[index] = value;
-    setOtpDigits(newDigits);
-    setOtpError(null);
 
-    // Auto-focus next input
-    if (value && index < 5) {
-      const nextInput = document.getElementById(`otp-input-${index + 1}`);
-      nextInput?.focus();
+    const newDigits = [...otpDigits];
+    newDigits[index] = numeric;
+    setOtpDigits(newDigits);
+    setFormError(null);
+
+    if (numeric && index < 5) {
+      document.getElementById(`otp-input-${index + 1}`)?.focus();
     }
   };
 
   const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Backspace' && !otpDigits[index] && index > 0) {
-      const prevInput = document.getElementById(`otp-input-${index - 1}`);
-      prevInput?.focus();
+      document.getElementById(`otp-input-${index - 1}`)?.focus();
     }
   };
 
-  const handleQuickFillOtp = () => {
-    const demoCode = '492817';
-    setOtpDigits(demoCode.split(''));
-    setOtpError(null);
-  };
-
-  const handleVerifyOtp = (e?: React.FormEvent) => {
+  const handleVerifyOtp = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const enteredCode = otpDigits.join('');
 
-    if (enteredCode.length < 6) {
-      setOtpError('Please enter all 6 digits from Google Authenticator.');
+    if (!/^\d{6}$/.test(enteredCode)) {
+      setFormError('Please enter all 6 numeric digits from your personal Google Authenticator.');
       return;
     }
 
-    setIsVerifying(true);
-    setTimeout(() => {
-      setIsVerifying(false);
-      if (selectedPortal === 'USER') {
-        onLogin('USER', detectedUserName, detectedAccountNumber);
-      } else {
-        const adminName = adminIdInput.trim() || 'Sarah Vance (Chief Risk Officer)';
-        onLogin('ADMIN', adminName);
-      }
-    }, 600);
+    setIsSubmitting(true);
+    setFormError(null);
+    try {
+      const session = await loginAccount(identifierInput, passwordInput, enteredCode, selectedPortal);
+      setPasswordInput('');
+      setEnrolledProfile(null);
+      onLogin(session);
+    } catch (err: any) {
+      setFormError(err?.message || 'Authentication failed. Check your credentials and TOTP code.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
+
+  const handleCopySecret = async () => {
+    if (!enrolledProfile?.totpSecret) return;
+    try {
+      await navigator.clipboard.writeText(enrolledProfile.totpSecret);
+      setCopiedSecret(true);
+      setTimeout(() => setCopiedSecret(false), 2000);
+    } catch {
+      // Ignore clipboard permission errors in restricted iframes
+    }
+  };
+
+  const handleContinueAfterEnrollment = () => {
+    setMode('SIGN_IN');
+    setLoginStep('OTP');
+    setOtpDigits(['', '', '', '', '', '']);
+    setFormError(null);
+  };
+
+  const isAdmin = selectedPortal === 'ADMIN';
 
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col justify-between selection:bg-teal-500 selection:text-white transition-all">
-      {/* Sleek, Compact Top Navigation Bar */}
+      {/* Top Navigation Bar */}
       <header className="bg-white border-b border-slate-200/80 px-4 sm:px-6 py-2.5 shadow-xs shrink-0">
         <div className="max-w-6xl mx-auto flex items-center justify-between">
           <div className="flex items-center gap-2.5">
@@ -144,7 +230,7 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
                 <span className="font-extrabold text-sm sm:text-base tracking-tight text-slate-900">
                   AI-POWERED <span className="text-teal-600">FRAUD DETECTION SYSTEM</span>
                 </span>
-                <span className="text-[10px] font-medium px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 font-semibold flex items-center gap-1">
+                <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 border border-teal-200 flex items-center gap-1">
                   <span className="w-1.5 h-1.5 rounded-full bg-teal-600 animate-pulse" />
                   <span>Active Shield</span>
                 </span>
@@ -157,33 +243,32 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
 
           <div className="flex items-center gap-2">
             <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full shadow-xs">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span>AI Shield Active · Live Protection</span>
+              <Lock className="w-3.5 h-3.5 text-emerald-600" />
+              <span>JWT + Per-User TOTP Enforced</span>
             </div>
           </div>
         </div>
       </header>
 
-      {/* Main Content Area - Sized to fit comfortably in standard viewports without cutoff */}
-      <main className="max-w-3xl mx-auto w-full px-4 py-3 sm:py-5 flex-1 flex flex-col justify-center items-center">
+      {/* Main Content Area */}
+      <main className="max-w-3xl mx-auto w-full px-4 py-4 sm:py-6 flex-1 flex flex-col justify-center items-center">
         {loginStep === 'CREDENTIALS' ? (
           <div className="w-full flex flex-col items-center">
-            {/* Header & Portal Switcher */}
-            <div className="text-center max-w-lg mx-auto mb-3 space-y-1">
+            <div className="text-center max-w-lg mx-auto mb-4 space-y-1">
               <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900">
                 Access Verification Gateway
               </h1>
               <p className="text-xs text-slate-600 font-medium">
-                Select your portal to verify credentials. Google Authenticator 2-Step Verification requested next.
+                Sign in with verified account credentials and your personal Google Authenticator 2FA token.
               </p>
 
-              {/* Compact Portal Selector Tabs */}
+              {/* Portal Selector Tabs */}
               <div className="inline-flex p-1 bg-slate-100 rounded-xl mt-2 border border-slate-200 shadow-xs">
                 <button
                   type="button"
-                  onClick={() => setSelectedPortal('USER')}
+                  onClick={() => handlePortalSwitch('USER')}
                   className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 ${
-                    selectedPortal === 'USER'
+                    !isAdmin
                       ? 'bg-white text-teal-700 shadow-xs font-bold'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
@@ -194,10 +279,10 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
 
                 <button
                   type="button"
-                  onClick={() => setSelectedPortal('ADMIN')}
+                  onClick={() => handlePortalSwitch('ADMIN')}
                   className={`px-3.5 py-1.5 text-xs font-semibold rounded-lg transition-all flex items-center gap-1.5 ${
-                    selectedPortal === 'ADMIN'
-                      ? 'bg-white text-teal-700 shadow-xs font-bold'
+                    isAdmin
+                      ? 'bg-white text-cyan-700 shadow-xs font-bold'
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
@@ -207,240 +292,272 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
               </div>
             </div>
 
-            {/* Conditionally Render ONLY the Selected Portal Card */}
             <div className="max-w-md w-full">
-              {/* USER PORTAL */}
-              {selectedPortal === 'USER' && (
-                <div className="p-4 sm:p-5 rounded-2xl border border-teal-500/80 bg-white shadow-xl shadow-teal-500/5 ring-1 ring-teal-500/20 transition-all space-y-2.5 animate-in fade-in duration-200">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-lg bg-teal-50 border border-teal-100 text-teal-700">
-                        <User className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-tight">Client Financial Account</h3>
-                        <p className="text-xs text-slate-600 font-medium">
-                          Sign in with account credentials. Profile auto-detected.
-                        </p>
-                      </div>
+              <div
+                className={`p-5 rounded-2xl border bg-white shadow-xl transition-all space-y-3.5 ${
+                  isAdmin
+                    ? 'border-cyan-500/80 shadow-cyan-500/5 ring-1 ring-cyan-500/20'
+                    : 'border-teal-500/80 shadow-teal-500/5 ring-1 ring-teal-500/20'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <div
+                      className={`p-1.5 rounded-lg border ${
+                        isAdmin
+                          ? 'bg-cyan-50 border-cyan-100 text-cyan-700'
+                          : 'bg-teal-50 border-teal-100 text-teal-700'
+                      }`}
+                    >
+                      {isAdmin ? <ShieldCheck className="w-4 h-4" /> : <User className="w-4 h-4" />}
                     </div>
-                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 border border-teal-200 shrink-0">
-                      CLIENT PORTAL
-                    </span>
+                    <div>
+                      <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-tight">
+                        {isAdmin ? 'Admin Security Console' : 'Client Financial Account'}
+                      </h3>
+                      <p className="text-xs text-slate-600 font-medium">
+                        {mode === 'ENROLL'
+                          ? isAdmin
+                            ? 'One-time first-run administrator provisioning.'
+                            : 'Create a cardholder account with personal TOTP 2FA.'
+                          : 'Verified credentials and personal authenticator required.'}
+                      </p>
+                    </div>
                   </div>
+                  <span
+                    className={`text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full border shrink-0 ${
+                      isAdmin
+                        ? 'bg-cyan-50 text-cyan-700 border-cyan-200'
+                        : 'bg-teal-50 text-teal-700 border-teal-200'
+                    }`}
+                  >
+                    {isAdmin ? 'ROLE_ADMIN' : 'ROLE_USER'}
+                  </span>
+                </div>
 
-                  {/* Registered Preset User Selectors */}
-                  <div>
-                    <span className="text-[11px] text-slate-700 block mb-1 font-bold uppercase tracking-wider">
-                      Quick select account holder:
-                    </span>
-                    <div className="flex flex-wrap gap-1">
-                      {KNOWN_USER_PROFILES.map((p, i) => (
+                {/* Mode Switcher: Sign In vs Enroll / First-Run Setup */}
+                {!enrolledProfile && (
+                  <div className="flex gap-1.5 p-1 bg-slate-50 rounded-lg border border-slate-200 text-xs">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('SIGN_IN');
+                        setFormError(null);
+                      }}
+                      className={`flex-1 py-1.5 rounded-md font-semibold transition-all ${
+                        mode === 'SIGN_IN'
+                          ? 'bg-white text-slate-900 shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Sign In
+                    </button>
+                    {(!isAdmin || (!statusLoading && !adminInitialized)) && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMode('ENROLL');
+                          setFormError(null);
+                        }}
+                        className={`flex-1 py-1.5 rounded-md font-semibold transition-all flex items-center justify-center gap-1 ${
+                          mode === 'ENROLL'
+                            ? 'bg-white text-slate-900 shadow-xs'
+                            : 'text-slate-600 hover:text-slate-900'
+                        }`}
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        <span>{isAdmin ? 'Initial Admin Setup' : 'Register Account'}</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+
+                {formError && (
+                  <div className="p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs flex items-start gap-2 font-medium">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <span>{formError}</span>
+                  </div>
+                )}
+
+                {/* One-time TOTP Enrollment Confirmation Card */}
+                {enrolledProfile ? (
+                  <div className="space-y-3">
+                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 space-y-2">
+                      <div className="flex items-center gap-1.5 text-emerald-800 font-bold text-xs">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                        <span>Personal TOTP Secret Provisioned</span>
+                      </div>
+                      <p className="text-[11px] text-emerald-900/90 leading-relaxed">
+                        Save this unique secret in Google Authenticator for{' '}
+                        <strong>{enrolledProfile.username}</strong>. It is bound strictly to your
+                        account and will not be shown again.
+                      </p>
+                      <div className="flex items-center justify-between gap-2 bg-white border border-emerald-200 rounded-lg px-2.5 py-2">
+                        <code className="text-[11px] font-mono font-bold text-slate-900 break-all">
+                          {enrolledProfile.totpSecret}
+                        </code>
                         <button
-                          key={i}
                           type="button"
-                          onClick={() => handleUserSelectPreset(p)}
-                          className={`px-2 py-0.5 text-[11px] rounded-md transition-colors border ${
-                            userNameInput === p.name
-                              ? 'bg-teal-600 text-white font-bold border-teal-600 shadow-xs'
-                              : 'bg-slate-50 text-slate-600 hover:text-slate-900 border-slate-200'
-                          }`}
+                          onClick={handleCopySecret}
+                          className="p-1.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-700 shrink-0"
+                          title="Copy Base32 secret"
                         >
-                          {p.name.split(' ')[0]}
+                          {copiedSecret ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                         </button>
-                      ))}
+                      </div>
+                      {liveEnrolledTotp && (
+                        <div className="flex items-center justify-between text-[11px] bg-white/80 rounded-lg px-2.5 py-1.5 border border-emerald-100">
+                          <span className="text-slate-600 font-medium">
+                            Current Personal 2FA Code ({otpTimer}s):
+                          </span>
+                          <span className="font-mono font-extrabold text-teal-700 tracking-widest text-xs">
+                            {liveEnrolledTotp}
+                          </span>
+                        </div>
+                      )}
                     </div>
+
+                    <button
+                      type="button"
+                      onClick={handleContinueAfterEnrollment}
+                      className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 shadow-xs"
+                    >
+                      <span>Proceed to 2FA Verification</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
                   </div>
-
-                  <form onSubmit={handleProceedToOtp} className="space-y-2 pt-0.5">
-                    <div className="space-y-0.5">
-                      <label className="text-[11px] font-semibold text-slate-700 block">Account Holder Full Name</label>
+                ) : mode === 'ENROLL' ? (
+                  /* Registration / One-time Admin Claim Form */
+                  <form onSubmit={handleEnrollSubmit} className="space-y-2.5">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-700 block">
+                        {isAdmin ? 'Administrator Username' : 'Username'}
+                      </label>
                       <input
                         type="text"
                         required
-                        value={userNameInput}
-                        onChange={e => setUserNameInput(e.target.value)}
-                        placeholder="e.g. Alexander Wright"
-                        className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-teal-500 focus:bg-white focus:ring-1 focus:ring-teal-500 transition-all font-medium"
+                        minLength={3}
+                        value={enrollUsername}
+                        onChange={e => setEnrollUsername(e.target.value)}
+                        placeholder={isAdmin ? 'e.g. sec.admin' : 'e.g. alex.wright'}
+                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-teal-500 focus:bg-white"
                       />
                     </div>
 
-                    <div className="space-y-0.5">
-                      <label className="text-[11px] font-semibold text-slate-700 block">Account Number / Online ID</label>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-700 block">Full Name</label>
                       <input
                         type="text"
                         required
-                        value={accountNumberInput}
-                        onChange={e => setAccountNumberInput(e.target.value)}
-                        placeholder="e.g. 4829-9021-3310"
-                        className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-teal-500 focus:bg-white focus:ring-1 focus:ring-teal-500 transition-all"
+                        minLength={2}
+                        value={enrollFullName}
+                        onChange={e => setEnrollFullName(e.target.value)}
+                        placeholder={isAdmin ? 'e.g. Sarah Vance' : 'e.g. Alexander Wright'}
+                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-teal-500 focus:bg-white"
                       />
                     </div>
 
-                    <div className="space-y-0.5">
-                      <label className="text-[11px] font-semibold text-slate-700 block">Passcode / PIN</label>
+                    {!isAdmin && (
+                      <div className="space-y-1">
+                        <label className="text-[11px] font-semibold text-slate-700 block">
+                          Account Number (Optional — auto-assigned if blank)
+                        </label>
+                        <input
+                          type="text"
+                          value={enrollAccountNumber}
+                          onChange={e => setEnrollAccountNumber(e.target.value)}
+                          placeholder="e.g. 4829-9021-3310"
+                          className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-teal-500 focus:bg-white"
+                        />
+                      </div>
+                    )}
+
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-700 block">
+                        Password ({isAdmin ? 'min 10 chars' : 'min 8 chars'})
+                      </label>
                       <input
                         type="password"
                         required
-                        value={userPassword}
-                        onChange={e => setUserPassword(e.target.value)}
-                        placeholder="Enter passcode"
-                        className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-teal-500 focus:bg-white focus:ring-1 focus:ring-teal-500 transition-all"
+                        minLength={isAdmin ? 10 : 8}
+                        value={enrollPassword}
+                        onChange={e => setEnrollPassword(e.target.value)}
+                        placeholder="Choose a strong password"
+                        className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-teal-500 focus:bg-white"
                       />
-                    </div>
-
-                    {/* Auto-detected box */}
-                    <div className="p-2 bg-teal-50/70 border border-teal-200 rounded-lg space-y-0.5 text-xs">
-                      <div className="flex items-center justify-between text-teal-800 font-semibold text-[11px]">
-                        <span className="flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-teal-600" />
-                          Auto-Detected Profile
-                        </span>
-                        <span className="text-[10px] text-teal-700 font-mono font-bold">{detectedUserTier}</span>
-                      </div>
-                      <div className="text-[11px] text-slate-600 flex justify-between">
-                        <span>Holder: <strong className="text-slate-900">{detectedUserName}</strong></span>
-                        <span className="font-mono text-teal-700 font-medium">{detectedAccountNumber}</span>
-                      </div>
                     </div>
 
                     <button
                       type="submit"
-                      className="w-full mt-1.5 py-2 px-3 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 shadow-xs"
+                      disabled={isSubmitting}
+                      className="w-full mt-1 py-2.5 px-3 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50"
                     >
-                      <span>Continue with Google Authenticator</span>
+                      <span>
+                        {isSubmitting
+                          ? 'Provisioning Account...'
+                          : isAdmin
+                          ? 'Claim First-Run Admin Account'
+                          : 'Create Account & Generate TOTP Secret'}
+                      </span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
-
-                    <div className="pt-1 text-center">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPortal('ADMIN')}
-                        className="text-[11px] text-slate-500 hover:text-teal-700 hover:underline transition-colors"
-                      >
-                        Are you an administrator? Switch to <strong className="font-semibold text-slate-700">Admin Security Portal</strong> &rarr;
-                      </button>
-                    </div>
                   </form>
-                </div>
-              )}
-
-              {/* ADMIN PORTAL */}
-              {selectedPortal === 'ADMIN' && (
-                <div className="p-4 sm:p-5 rounded-2xl border border-cyan-500/80 bg-white shadow-xl shadow-cyan-500/5 ring-1 ring-cyan-500/20 transition-all space-y-2.5 animate-in fade-in duration-200">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <div className="p-1.5 rounded-lg bg-cyan-50 border border-cyan-100 text-cyan-700">
-                        <ShieldCheck className="w-4 h-4" />
-                      </div>
-                      <div>
-                        <h3 className="text-sm sm:text-base font-bold text-slate-900 leading-tight">Admin Security Console</h3>
-                        <p className="text-xs text-slate-600 font-medium">
-                          Configure detection thresholds and retrain ML algorithms.
-                        </p>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-mono font-semibold px-2 py-0.5 rounded-full bg-cyan-50 text-cyan-700 border border-cyan-200 shrink-0">
-                      SECURITY OPS
-                    </span>
-                  </div>
-
-                  {/* Preset Clearance Roles */}
-                  <div>
-                    <span className="text-[11px] text-slate-700 block mb-1 font-bold uppercase tracking-wider">
-                      Select clearance role:
-                    </span>
-                    <div className="flex flex-wrap gap-1">
-                      {[
-                        'Sarah Vance (Chief Risk Officer)',
-                        'David Chen (Lead Anomaly Engineer)',
-                        'Elena Morales (Fraud Operations Admin)'
-                      ].map((adminName, i) => (
-                        <button
-                          key={i}
-                          type="button"
-                          onClick={() => setAdminIdInput(adminName)}
-                          className={`px-2 py-0.5 text-[11px] rounded-md transition-colors border ${
-                            adminIdInput === adminName
-                              ? 'bg-cyan-600 text-white font-bold border-cyan-600 shadow-xs'
-                              : 'bg-slate-50 text-slate-600 hover:text-slate-900 border-slate-200'
-                          }`}
-                        >
-                          {adminName.split(' ')[0]}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <form onSubmit={handleProceedToOtp} className="space-y-2 pt-0.5">
-                    <div className="space-y-0.5">
-                      <label className="text-[11px] font-semibold text-slate-700 block">Security Admin ID / Officer Name</label>
+                ) : (
+                  /* Sign-In Credentials Form */
+                  <form onSubmit={handleProceedToOtp} className="space-y-2.5">
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-700 block">
+                        {isAdmin ? 'Security Officer Username' : 'Username or Account Number'}
+                      </label>
                       <input
                         type="text"
                         required
-                        value={adminIdInput}
-                        onChange={e => setAdminIdInput(e.target.value)}
-                        placeholder="e.g. Sarah Vance (Chief Risk Officer)"
-                        className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-cyan-500 focus:bg-white focus:ring-1 focus:ring-cyan-500 transition-all font-medium"
+                        value={identifierInput}
+                        onChange={e => setIdentifierInput(e.target.value)}
+                        placeholder={isAdmin ? 'Enter registered admin username' : 'Enter username or account number'}
+                        className="w-full px-3 py-2 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-teal-500 focus:bg-white font-medium"
                       />
                     </div>
 
-                    <div className="space-y-0.5">
-                      <label className="text-[11px] font-semibold text-slate-700 block">Clearance Key / PIN</label>
+                    <div className="space-y-1">
+                      <label className="text-[11px] font-semibold text-slate-700 block">Password</label>
                       <input
                         type="password"
                         required
-                        value={adminPin}
-                        onChange={e => setAdminPin(e.target.value)}
-                        placeholder="Enter clearance key"
-                        className="w-full px-3 py-1.5 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-cyan-500 focus:bg-white focus:ring-1 focus:ring-cyan-500 transition-all"
+                        value={passwordInput}
+                        onChange={e => setPasswordInput(e.target.value)}
+                        placeholder="Enter your account password"
+                        className="w-full px-3 py-2 text-xs font-mono bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-teal-500 focus:bg-white"
                       />
                     </div>
 
-                    {/* Auto-detected Admin box */}
-                    <div className="p-2 bg-cyan-50/70 border border-cyan-200 rounded-lg space-y-0.5 text-xs">
-                      <div className="flex items-center justify-between text-cyan-800 font-semibold text-[11px]">
-                        <span className="flex items-center gap-1">
-                          <CheckCircle2 className="w-3 h-3 text-cyan-600" />
-                          Auto-Detected Clearance
-                        </span>
-                        <span className="text-[10px] text-cyan-700 font-mono font-bold">LEVEL 5 ROOT</span>
-                      </div>
-                      <div className="text-[11px] text-slate-600 flex justify-between">
-                        <span>Officer: <strong className="text-slate-900">{adminIdInput.split(' ')[0]}</strong></span>
-                        <span className="text-emerald-700 font-medium">Clearance Verified</span>
-                      </div>
+                    <div className="p-2.5 bg-slate-50 border border-slate-200 rounded-lg text-[11px] text-slate-600 leading-relaxed">
+                      Server-side role verification is enforced on every login. Submitting credentials on
+                      the Admin portal never elevates a standard user account.
                     </div>
 
                     <button
                       type="submit"
-                      className="w-full mt-1.5 py-2 px-3 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 shadow-xs"
+                      className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 shadow-xs"
                     >
-                      <span>Continue with Google Authenticator</span>
+                      <span>Continue to Google Authenticator</span>
                       <ArrowRight className="w-3.5 h-3.5" />
                     </button>
-
-                    <div className="pt-1 text-center">
-                      <button
-                        type="button"
-                        onClick={() => setSelectedPortal('USER')}
-                        className="text-[11px] text-slate-500 hover:text-cyan-700 hover:underline transition-colors"
-                      >
-                        Are you a banking client? Switch to <strong className="font-semibold text-slate-700">User Banking Portal</strong> &rarr;
-                      </button>
-                    </div>
                   </form>
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         ) : (
-          /* STEP 2: GOOGLE AUTHENTICATOR / OTP SCREEN - Compact & Fits in Viewport */
+          /* STEP 2: PER-USER GOOGLE AUTHENTICATOR TOTP SCREEN */
           <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <button
                 type="button"
-                onClick={() => setLoginStep('CREDENTIALS')}
+                onClick={() => {
+                  setLoginStep('CREDENTIALS');
+                  setFormError(null);
+                }}
                 className="text-xs text-slate-600 hover:text-slate-900 flex items-center gap-1 transition-colors font-semibold"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -448,7 +565,7 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
               </button>
               <div className="flex items-center gap-1 text-[11px] font-mono text-teal-700 bg-teal-50 px-2.5 py-0.5 rounded-full border border-teal-200 font-semibold">
                 <Smartphone className="w-3 h-3 text-teal-600" />
-                <span>Google Authenticator</span>
+                <span>Per-User TOTP</span>
               </div>
             </div>
 
@@ -458,18 +575,15 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
               </div>
               <h2 className="text-lg font-bold text-slate-900">Two-Factor Authentication</h2>
               <p className="text-xs text-slate-600 font-medium">
-                Enter the 6-digit verification code for{' '}
-                <span className="text-slate-900 font-bold">
-                  {selectedPortal === 'USER' ? detectedUserName : adminIdInput.split(' ')[0]}
-                </span>.
+                Enter the 6-digit Google Authenticator code for{' '}
+                <span className="text-slate-900 font-bold">{identifierInput}</span>.
               </p>
             </div>
 
             <form onSubmit={handleVerifyOtp} className="space-y-3.5">
-              {/* 6 Digit OTP Inputs */}
               <div>
                 <label className="text-xs font-bold text-slate-700 block text-center mb-2">
-                  Google Authenticator 6-Digit Code
+                  6-Digit Authenticator Code
                 </label>
                 <div className="flex justify-center gap-1.5 sm:gap-2">
                   {otpDigits.map((digit, index) => (
@@ -478,7 +592,7 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
                       id={`otp-input-${index}`}
                       type="text"
                       inputMode="numeric"
-                      maxLength={1}
+                      maxLength={6}
                       value={digit}
                       onChange={e => handleOtpChange(index, e.target.value)}
                       onKeyDown={e => handleOtpKeyDown(index, e)}
@@ -488,57 +602,55 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
                   ))}
                 </div>
 
-                {otpError && (
-                  <p className="text-xs text-rose-600 text-center mt-1.5 flex items-center justify-center gap-1 font-medium">
-                    <AlertCircle className="w-3.5 h-3.5" />
-                    {otpError}
+                {formError && (
+                  <p className="text-xs text-rose-600 text-center mt-2 flex items-center justify-center gap-1 font-medium">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{formError}</span>
                   </p>
                 )}
               </div>
 
-              {/* Countdown timer & Demo code button */}
               <div className="flex items-center justify-between text-xs px-1 text-slate-700 font-medium">
                 <div className="flex items-center gap-1 text-xs">
-                  <RefreshCw className="w-3.5 h-3.5 text-teal-600 animate-spin" />
-                  <span>Rotates in: <strong className="font-mono text-slate-900 font-bold">{otpTimer}s</strong></span>
+                  <RefreshCw className="w-3.5 h-3.5 text-teal-600" />
+                  <span>
+                    Step rotates in: <strong className="font-mono text-slate-900 font-bold">{otpTimer}s</strong>
+                  </span>
                 </div>
-                <button
-                  type="button"
-                  onClick={handleQuickFillOtp}
-                  className="text-xs text-teal-700 hover:text-teal-800 font-bold hover:underline"
-                >
-                  Sample OTP: 492817
-                </button>
+                {enrolledProfile && liveEnrolledTotp && (
+                  <span className="text-[11px] font-mono text-teal-700 font-bold">
+                    Enrolled Code: {liveEnrolledTotp}
+                  </span>
+                )}
               </div>
 
-              {/* Submit Button */}
               <button
                 type="submit"
-                disabled={isVerifying}
-                className="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50"
+                disabled={isSubmitting}
+                className="w-full py-2.5 px-3 rounded-xl bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-700 hover:to-cyan-700 text-white font-semibold text-xs transition-all flex items-center justify-center gap-1.5 shadow-xs disabled:opacity-50"
               >
-                {isVerifying ? (
+                {isSubmitting ? (
                   <>
                     <RefreshCw className="w-3.5 h-3.5 animate-spin" />
-                    <span>Verifying Code...</span>
+                    <span>Verifying Credentials & TOTP...</span>
                   </>
                 ) : (
                   <>
                     <ShieldCheck className="w-3.5 h-3.5" />
-                    <span>Verify Code & Enter {selectedPortal === 'USER' ? 'Banking Portal' : 'Admin Console'}</span>
+                    <span>Verify & Sign In to {isAdmin ? 'Admin Console' : 'Banking Portal'}</span>
                   </>
                 )}
               </button>
             </form>
 
             <div className="pt-1 text-center text-xs text-slate-600 font-medium">
-              <span>Protected by Time-based One-Time Password (TOTP RFC 6238)</span>
+              <span>Protected by Per-User Time-based One-Time Password (RFC 6238)</span>
             </div>
           </div>
         )}
       </main>
 
-      {/* Sleek Compact Footer */}
+      {/* Footer */}
       <footer className="bg-white border-t border-slate-200/80 px-4 sm:px-6 py-2.5 text-xs text-slate-600 shrink-0 font-medium">
         <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-1.5 text-center sm:text-left">
           <div className="flex items-center gap-2">
@@ -546,16 +658,15 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
             <span>·</span>
             <span className="text-teal-700 font-semibold">Enterprise Security Operations</span>
             <span>·</span>
-            <span>2-Factor Authenticator Protected</span>
+            <span>Signed JWT &amp; Per-User TOTP Protected</span>
           </div>
           <div className="flex items-center gap-3 text-xs font-mono text-slate-600 font-medium">
-            <span>Google Authenticator TOTP</span>
+            <span>Spring Security 6</span>
             <span>·</span>
-            <span className="text-teal-700 font-semibold">Aesthetic Light Theme</span>
+            <span className="text-teal-700 font-semibold">Strict RBAC</span>
           </div>
         </div>
       </footer>
     </div>
   );
 };
-

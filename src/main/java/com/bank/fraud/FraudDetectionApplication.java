@@ -21,9 +21,8 @@ public class FraudDetectionApplication {
         SpringApplication.run(FraudDetectionApplication.class, args);
         System.out.println("=================================================================");
         System.out.println(" AI-POWERED FRAUD DETECTION ENGINE (JAVA 21 / SPRING BOOT 3)");
-        System.out.println(" Real-time Multi-Vector ML Scoring Server Running on Port 8080");
-        System.out.println(" Embedded H2 Console: http://localhost:8080/h2-console");
-        System.out.println(" Actuator Metrics: http://localhost:8080/actuator/health");
+        System.out.println(" Secured Multi-Vector ML Scoring Server Running on Port 8080");
+        System.out.println(" Health Endpoint: http://localhost:8080/actuator/health");
         System.out.println("=================================================================");
     }
 }

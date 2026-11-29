@@ -1,16 +1,21 @@
 import React, { useState } from 'react';
-import { SystemConfig, Transaction, AlgorithmModel, ModelFeedback } from '../../types/fraud';
+import { SystemConfig, Transaction, FraudAlert, AlgorithmModel, ModelFeedback } from '../../types/fraud';
 import { SystemConfiguration } from './SystemConfiguration';
 import { DetectionReports } from './DetectionReports';
 import { AlgorithmManagement } from './AlgorithmManagement';
-import { Sliders, BarChart3, Cpu } from 'lucide-react';
+import { CaseCollaborationPanel } from './CaseCollaborationPanel';
+import { Sliders, BarChart3, Cpu, Users } from 'lucide-react';
 
 interface Props {
   systemConfig: SystemConfig;
   transactions: Transaction[];
+  alerts: FraudAlert[];
   models: AlgorithmModel[];
   activeModel: AlgorithmModel;
   feedbacks: ModelFeedback[];
+  currentAdminName: string;
+  authToken?: string;
+  backendConnected?: boolean;
   onSaveConfig: (config: SystemConfig) => void;
   onResetDefaults: () => void;
   onAddFeedback: (feedback: Omit<ModelFeedback, 'id' | 'timestamp'>) => void;
@@ -22,9 +27,13 @@ interface Props {
 export const AdminDashboard: React.FC<Props> = ({
   systemConfig,
   transactions,
+  alerts,
   models,
   activeModel,
   feedbacks,
+  currentAdminName,
+  authToken,
+  backendConnected,
   onSaveConfig,
   onResetDefaults,
   onAddFeedback,
@@ -32,7 +41,7 @@ export const AdminDashboard: React.FC<Props> = ({
   onUpdateActiveModel,
   onAddNewModel
 }) => {
-  const [activeTab, setActiveTab] = useState<'REPORTS' | 'CONFIG' | 'ALGORITHM'>('REPORTS');
+  const [activeTab, setActiveTab] = useState<'REPORTS' | 'COLLAB' | 'CONFIG' | 'ALGORITHM'>('REPORTS');
 
   return (
     <div className="space-y-4">
@@ -50,6 +59,19 @@ export const AdminDashboard: React.FC<Props> = ({
           >
             <BarChart3 className="w-3.5 h-3.5" />
             <span>Detection Reports</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('COLLAB')}
+            className={`px-3 py-1.5 text-xs font-semibold rounded-xl transition-all flex items-center gap-1.5 ${
+              activeTab === 'COLLAB'
+                ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white font-bold shadow-xs'
+                : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+            }`}
+          >
+            <Users className="w-3.5 h-3.5" />
+            <span>Team Cases &amp; XAI</span>
           </button>
 
           <button
@@ -98,6 +120,16 @@ export const AdminDashboard: React.FC<Props> = ({
         />
       )}
 
+      {activeTab === 'COLLAB' && (
+        <CaseCollaborationPanel
+          alerts={alerts}
+          transactions={transactions}
+          currentAdminName={currentAdminName}
+          authToken={authToken}
+          backendConnected={backendConnected}
+        />
+      )}
+
       {activeTab === 'CONFIG' && (
         <SystemConfiguration
           config={systemConfig}
@@ -119,4 +151,3 @@ export const AdminDashboard: React.FC<Props> = ({
     </div>
   );
 };
-

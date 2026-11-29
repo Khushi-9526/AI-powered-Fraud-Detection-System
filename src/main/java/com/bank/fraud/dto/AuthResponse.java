@@ -11,8 +11,9 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class AuthResponse {
     private boolean authenticated;
+    private String userId;
     private String token;
-    private String role; // ADMIN or USER
+    private String role; // Authoritative server-side role: ADMIN or USER
     private String name;
     private String accountNumber;
     private String tier;

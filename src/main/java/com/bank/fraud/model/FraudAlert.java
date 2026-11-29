@@ -50,6 +50,13 @@ public class FraudAlert {
     @Column(name = "user_resolution", length = 32)
     private String userResolution;
 
+    @Column(name = "assigned_analyst", length = 128)
+    private String assignedAnalyst;
+
+    @Column(name = "workflow_status", length = 24)
+    @Builder.Default
+    private String workflowStatus = "OPEN"; // OPEN, INVESTIGATING, ESCALATED, RESOLVED
+
     @Column(name = "resolved_at")
     private LocalDateTime resolvedAt;
 
@@ -60,6 +67,9 @@ public class FraudAlert {
     public void prePersist() {
         if (this.createdAt == null) {
             this.createdAt = LocalDateTime.now();
+        }
+        if (this.workflowStatus == null || this.workflowStatus.isBlank()) {
+            this.workflowStatus = "OPEN";
         }
     }
 }

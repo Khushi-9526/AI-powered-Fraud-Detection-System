@@ -3,6 +3,19 @@
 -- Dialect: ANSI SQL / H2 / MySQL Compatible
 -- ===================================================================
 
+CREATE TABLE IF NOT EXISTS user_accounts (
+    id VARCHAR(64) PRIMARY KEY,
+    username VARCHAR(128) NOT NULL UNIQUE,
+    full_name VARCHAR(128) NOT NULL,
+    account_number VARCHAR(32) UNIQUE,
+    tier VARCHAR(64) NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    role VARCHAR(16) NOT NULL,
+    totp_secret VARCHAR(128) NOT NULL,
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS system_configurations (
     id BIGINT AUTO_INCREMENT PRIMARY KEY,
     version INT NOT NULL,
@@ -53,9 +66,22 @@ CREATE TABLE IF NOT EXISTS fraud_alerts (
     risk_score INT NOT NULL,
     triggers TEXT,
     user_resolution VARCHAR(32),
+    assigned_analyst VARCHAR(128),
+    workflow_status VARCHAR(24) DEFAULT 'OPEN',
     resolved_at TIMESTAMP NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     FOREIGN KEY (transaction_id) REFERENCES transactions(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS case_notes (
+    id VARCHAR(64) PRIMARY KEY,
+    alert_id VARCHAR(64) NOT NULL,
+    author_user_id VARCHAR(64) NOT NULL,
+    author_name VARCHAR(128) NOT NULL,
+    content TEXT NOT NULL,
+    tag VARCHAR(32),
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (alert_id) REFERENCES fraud_alerts(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS fraud_predictions (

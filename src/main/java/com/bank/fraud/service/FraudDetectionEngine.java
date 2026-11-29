@@ -191,4 +191,76 @@ public class FraudDetectionEngine {
                 .merchant(request.getMerchant())
                 .build();
     }
+
+    /**
+     * Generates an Explainable AI (XAI) feature attribution report and counterfactual
+     * recommendation for a persisted transaction record.
+     */
+    public com.bank.fraud.dto.TransactionExplanation explainTransaction(com.bank.fraud.model.Transaction tx) {
+        RiskBreakdown rb = tx.getRiskBreakdown() != null
+                ? tx.getRiskBreakdown()
+                : RiskBreakdown.builder()
+                        .amountRisk(tx.getRiskScore())
+                        .velocityRisk(0)
+                        .geoRisk(0)
+                        .merchantRisk(0)
+                        .deviceRisk(0)
+                        .behavioralRisk(0)
+                        .build();
+
+        Map<String, Double> weighted = new LinkedHashMap<>();
+        weighted.put("Amount Deviation", rb.getAmountRisk() * 0.25);
+        weighted.put("Transaction Velocity", rb.getVelocityRisk() * 0.25);
+        weighted.put("Geolocation & Sanctions", rb.getGeoRisk() * 0.20);
+        weighted.put("Merchant Category", rb.getMerchantRisk() * 0.10);
+        weighted.put("Device & Proxy Integrity", rb.getDeviceRisk() * 0.10);
+        weighted.put("Behavioral Ensemble", rb.getBehavioralRisk() * 0.10);
+
+        double totalWeighted = weighted.values().stream().mapToDouble(Double::doubleValue).sum();
+        Map<String, Double> percentages = new LinkedHashMap<>();
+        String primaryDriver = "Amount Deviation";
+        double maxContribution = -1.0;
+
+        for (Map.Entry<String, Double> entry : weighted.entrySet()) {
+            double pct = totalWeighted > 0.0
+                    ? Math.round((entry.getValue() / totalWeighted) * 1000.0) / 10.0
+                    : 0.0;
+            percentages.put(entry.getKey(), pct);
+            if (entry.getValue() > maxContribution) {
+                maxContribution = entry.getValue();
+                primaryDriver = entry.getKey();
+            }
+        }
+
+        List<String> triggeredRules = (tx.getAnomalyReasons() != null && !tx.getAnomalyReasons().isBlank())
+                ? Arrays.stream(tx.getAnomalyReasons().split(";"))
+                        .map(String::trim)
+                        .filter(s -> !s.isBlank())
+                        .toList()
+                : List.of("Within baseline customer risk profile");
+
+        String counterfactual;
+        if (Boolean.TRUE.equals(tx.getIsFraud()) || tx.getStatus() == TransactionStatus.BLOCKED || tx.getStatus() == TransactionStatus.FLAGGED) {
+            int estimatedReduction = (int) Math.round(maxContribution);
+            counterfactual = String.format(
+                    "Primary driver '%s' added ~%d points. Resolving this anomaly (e.g., cardholder out-of-band verification or trusted device confirmation) would reduce the risk score to ~%d.",
+                    primaryDriver,
+                    estimatedReduction,
+                    Math.max(0, tx.getRiskScore() - estimatedReduction)
+            );
+        } else {
+            counterfactual = "Transaction satisfies active institutional risk thresholds; no intervention required.";
+        }
+
+        return com.bank.fraud.dto.TransactionExplanation.builder()
+                .transactionId(tx.getId())
+                .compositeRiskScore(tx.getRiskScore())
+                .decisionStatus(tx.getStatus().name())
+                .primaryRiskDriver(primaryDriver)
+                .featureContributionPercent(percentages)
+                .triggeredRules(triggeredRules)
+                .counterfactualGuidance(counterfactual)
+                .modelAlgorithm("Ensemble Isolation Forest + Random Forest v4.2")
+                .build();
+    }
 }
