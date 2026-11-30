@@ -388,9 +388,10 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
                         <span>Personal TOTP Secret Provisioned</span>
                       </div>
                       <p className="text-[11px] text-emerald-900/90 leading-relaxed">
-                        Save this unique secret in Google Authenticator for{' '}
-                        <strong>{enrolledProfile.username}</strong>. It is bound strictly to your
-                        account and will not be shown again.
+                        Your account &amp; hashed password for <strong>{enrolledProfile.username}</strong>{' '}
+                        are now saved securely on the server. Add this unique Base32 key to{' '}
+                        <strong>Google Authenticator</strong> (or copy it safely) so you can enter your
+                        6-digit code whenever you sign in again.
                       </p>
                       <div className="flex items-center justify-between gap-2 bg-white border border-emerald-200 rounded-lg px-2.5 py-2">
                         <code className="text-[11px] font-mono font-bold text-slate-900 break-all">
