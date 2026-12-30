@@ -1,31 +1,24 @@
 import React, { useState } from 'react';
-import { SystemConfig } from '../../types/fraud';
 import { Sliders, Save, RotateCcw, CheckCircle2, ShieldAlert, Cpu, AlertCircle } from 'lucide-react';
 
-interface Props {
-  config: SystemConfig;
-  onSaveConfig: (updatedConfig: SystemConfig) => void;
-  onResetDefaults: () => void;
-}
-
-export const SystemConfiguration: React.FC<Props> = ({
+export const SystemConfiguration = ({
   config,
   onSaveConfig,
   onResetDefaults
 }) => {
-  const [formData, setFormData] = useState<SystemConfig>(config);
+  const [formData, setFormData] = useState(config);
   const [showSuccessConfirmation, setShowSuccessConfirmation] = useState(false);
   const [newCategory, setNewCategory] = useState('');
   const [newCountry, setNewCountry] = useState('');
 
-  const handleChange = (field: keyof SystemConfig, value: any) => {
+  const handleChange = (field, value) => {
     setFormData(prev => ({
       ...prev,
       [field]: value
     }));
   };
 
-  const handleWeightChange = (key: keyof SystemConfig['featureWeights'], value: number) => {
+  const handleWeightChange = (key, value) => {
     setFormData(prev => ({
       ...prev,
       featureWeights: {
@@ -45,7 +38,7 @@ export const SystemConfiguration: React.FC<Props> = ({
     }
   };
 
-  const handleRemoveCategory = (cat: string) => {
+  const handleRemoveCategory = (cat) => {
     setFormData(prev => ({
       ...prev,
       highRiskCategories: prev.highRiskCategories.filter(c => c !== cat)
@@ -62,16 +55,16 @@ export const SystemConfiguration: React.FC<Props> = ({
     }
   };
 
-  const handleRemoveCountry = (country: string) => {
+  const handleRemoveCountry = (country) => {
     setFormData(prev => ({
       ...prev,
       restrictedCountries: prev.restrictedCountries.filter(c => c !== country)
     }));
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
-    const updated: SystemConfig = {
+    const updated = {
       ...formData,
       version: formData.version + 1,
       lastUpdated: new Date().toISOString().replace('T', ' ').substring(0, 19) + ' UTC',
@@ -320,7 +313,7 @@ export const SystemConfiguration: React.FC<Props> = ({
 
             {/* Sliders for Feature Weights */}
             <div className="md:col-span-2 grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
-              {(Object.keys(formData.featureWeights) as Array<keyof SystemConfig['featureWeights']>).map(key => (
+              {Object.keys(formData.featureWeights).map(key => (
                 <div key={key} className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                   <div className="flex justify-between items-center text-xs mb-1">
                     <span className="capitalize font-semibold text-slate-700">

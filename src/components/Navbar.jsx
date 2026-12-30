@@ -6,20 +6,11 @@ import {
   LogOut
 } from 'lucide-react';
 
-interface Props {
-  currentRole: 'ADMIN' | 'USER';
-  userName: string;
-  onLogout: () => void;
-  activeAlertsCount: number;
-  engineVersion: string;
-}
-
-export const Navbar: React.FC<Props> = ({
+export const Navbar = ({
   currentRole,
   userName,
   onLogout,
   activeAlertsCount,
-  engineVersion
 }) => {
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/90 text-slate-900 shadow-xs">

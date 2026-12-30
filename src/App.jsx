@@ -1,47 +1,40 @@
 import React, { useState } from 'react';
-import { Navbar } from './components/Navbar';
-import { LoginPortal } from './components/auth/LoginPortal';
-import { AdminDashboard } from './components/admin/AdminDashboard';
-import { UserDashboard } from './components/user/UserDashboard';
+import { Navbar } from './components/Navbar.jsx';
+import { LoginPortal } from './components/auth/LoginPortal.jsx';
+import { AdminDashboard } from './components/admin/AdminDashboard.jsx';
+import { UserDashboard } from './components/user/UserDashboard.jsx';
 import {
   initialSystemConfig,
   initialTransactions,
   initialAlerts,
   initialAlgorithmModels,
   initialFeedbacks
-} from './data/mockData';
-import {
-  SystemConfig,
-  Transaction,
-  FraudAlert,
-  AlgorithmModel,
-  ModelFeedback
-} from './types/fraud';
+} from './data/mockData.js';
 import { Info, CheckCircle2, AlertTriangle } from 'lucide-react';
-import { AuthSession, authorizedFetch } from './services/authClient';
+import { authorizedFetch } from './services/authClient.js';
 
 export default function App() {
   // Session State held strictly in React memory (never persisted to localStorage/sessionStorage)
-  const [currentUser, setCurrentUser] = useState<AuthSession | null>(null);
+  const [currentUser, setCurrentUser] = useState(null);
 
-  const [systemConfig, setSystemConfig] = useState<SystemConfig>(initialSystemConfig);
-  const [transactions, setTransactions] = useState<Transaction[]>(initialTransactions);
-  const [alerts, setAlerts] = useState<FraudAlert[]>(initialAlerts);
-  const [models, setModels] = useState<AlgorithmModel[]>(initialAlgorithmModels);
-  const [activeModel, setActiveModel] = useState<AlgorithmModel>(initialAlgorithmModels[0]);
-  const [feedbacks, setFeedbacks] = useState<ModelFeedback[]>(initialFeedbacks);
+  const [systemConfig, setSystemConfig] = useState(initialSystemConfig);
+  const [transactions, setTransactions] = useState(initialTransactions);
+  const [alerts, setAlerts] = useState(initialAlerts);
+  const [models, setModels] = useState(initialAlgorithmModels);
+  const [activeModel, setActiveModel] = useState(initialAlgorithmModels[0]);
+  const [feedbacks, setFeedbacks] = useState(initialFeedbacks);
 
   // Global Toast Notification
-  const [toastMessage, setToastMessage] = useState<{ text: string; type: 'success' | 'alert' | 'info' } | null>(null);
+  const [toastMessage, setToastMessage] = useState(null);
 
-  const showToast = (text: string, type: 'success' | 'alert' | 'info' = 'success') => {
+  const showToast = (text, type = 'success') => {
     setToastMessage({ text, type });
     setTimeout(() => {
       setToastMessage(null);
     }, 4500);
   };
 
-  const handleLogin = (session: AuthSession) => {
+  const handleLogin = (session) => {
     setCurrentUser(session);
     showToast(`Authenticated successfully as ${session.name}`, 'success');
   };
@@ -51,7 +44,7 @@ export default function App() {
     showToast('Signed out. Session token cleared from memory.', 'info');
   };
 
-  const handleSaveConfig = async (updated: SystemConfig) => {
+  const handleSaveConfig = async (updated) => {
     if (currentUser?.backendConnected && currentUser.token) {
       try {
         const res = await authorizedFetch('/api/v1/admin/config', currentUser.token, {
@@ -83,7 +76,7 @@ export default function App() {
     showToast('Detection thresholds reset to recommended baseline parameters.', 'info');
   };
 
-  const handleNewTransaction = (tx: Transaction, alert?: FraudAlert) => {
+  const handleNewTransaction = (tx, alert) => {
     setTransactions(prev => [tx, ...prev]);
     if (alert) {
       setAlerts(prev => [alert, ...prev]);
@@ -93,7 +86,7 @@ export default function App() {
     }
   };
 
-  const handleResolveAlert = (alertId: string, action: 'VERIFIED' | 'DISPUTED' | 'BLOCKED', note?: string) => {
+  const handleResolveAlert = (alertId, action, note) => {
     setAlerts(prev =>
       prev.map(a => {
         if (a.id === alertId) {
@@ -126,8 +119,8 @@ export default function App() {
     );
   };
 
-  const handleAddFeedback = (newFb: Omit<ModelFeedback, 'id' | 'timestamp'>) => {
-    const feedbackEntry: ModelFeedback = {
+  const handleAddFeedback = (newFb) => {
+    const feedbackEntry = {
       ...newFb,
       id: `FB-${Math.floor(100 + Math.random() * 900)}`,
       timestamp: new Date().toISOString().replace('T', ' ').substring(0, 19) + ' UTC'
@@ -135,13 +128,13 @@ export default function App() {
     setFeedbacks(prev => [feedbackEntry, ...prev]);
   };
 
-  const handleUpdateTransactionStatus = (txId: string, status: Transaction['status']) => {
+  const handleUpdateTransactionStatus = (txId, status) => {
     setTransactions(prev =>
       prev.map(t => (t.id === txId ? { ...t, status } : t))
     );
   };
 
-  const handleUpdateActiveModel = (model: AlgorithmModel) => {
+  const handleUpdateActiveModel = (model) => {
     setActiveModel(model);
     setModels(prev =>
       prev.map(m => (m.id === model.id ? { ...m, status: 'ACTIVE' } : { ...m, status: m.status === 'ACTIVE' ? 'BENCHMARK' : m.status }))
@@ -149,7 +142,7 @@ export default function App() {
     showToast(`Active inspection model switched to ${model.name}`, 'info');
   };
 
-  const handleAddNewModel = (newModel: AlgorithmModel) => {
+  const handleAddNewModel = (newModel) => {
     setModels(prev => [newModel, ...prev]);
   };
 

@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { AlgorithmModel, ModelFeedback, Transaction } from '../../types/fraud';
-import { ConfusionMatrixDisplay } from '../charts/FraudCharts';
-import { retrainModel } from '../../services/fraudEngine';
+import { ConfusionMatrixDisplay } from '../charts/FraudCharts.jsx';
+import { retrainModel } from '../../services/fraudEngine.js';
 import {
   Cpu,
   RefreshCw,
@@ -12,16 +11,7 @@ import {
   ArrowUpRight
 } from 'lucide-react';
 
-interface Props {
-  models: AlgorithmModel[];
-  activeModel: AlgorithmModel;
-  feedbacks: ModelFeedback[];
-  transactions: Transaction[];
-  onUpdateActiveModel: (model: AlgorithmModel) => void;
-  onAddNewModel: (model: AlgorithmModel) => void;
-}
-
-export const AlgorithmManagement: React.FC<Props> = ({
+export const AlgorithmManagement = ({
   models,
   activeModel,
   feedbacks,
@@ -30,10 +20,7 @@ export const AlgorithmManagement: React.FC<Props> = ({
   onAddNewModel
 }) => {
   const [isRetraining, setIsRetraining] = useState(false);
-  const [retrainSuccessBanner, setRetrainSuccessBanner] = useState<{
-    version: string;
-    delta: { accuracy: number; recall: number; f1: number };
-  } | null>(null);
+  const [retrainSuccessBanner, setRetrainSuccessBanner] = useState(null);
 
   // Hyperparameters local state for active model refinement
   const [hyperparams, setHyperparams] = useState(activeModel.hyperparameters);
@@ -66,7 +53,7 @@ export const AlgorithmManagement: React.FC<Props> = ({
     }, 1200);
   };
 
-  const handleSaveHyperparameters = (e: React.FormEvent) => {
+  const handleSaveHyperparameters = (e) => {
     e.preventDefault();
     const updated = {
       ...activeModel,

@@ -1,6 +1,4 @@
-import { Transaction, FraudAlert, SystemConfig, AlgorithmModel, ModelFeedback } from '../types/fraud';
-
-export const initialSystemConfig: SystemConfig = {
+export const initialSystemConfig = {
   riskThresholdLow: 30,
   riskThresholdHigh: 70,
   maxSingleTransactionAmount: 5000,
@@ -30,7 +28,7 @@ export const initialSystemConfig: SystemConfig = {
   version: 3
 };
 
-export const initialAlgorithmModels: AlgorithmModel[] = [
+export const initialAlgorithmModels = [
   {
     id: 'model-v2.4',
     name: 'Ensemble Anomaly Forest v2.4 (Active)',
@@ -120,7 +118,7 @@ export const initialAlgorithmModels: AlgorithmModel[] = [
   }
 ];
 
-export const initialTransactions: Transaction[] = [
+export const initialTransactions = [
   {
     id: 'TX-90412',
     userId: 'USR-8821',
@@ -131,19 +129,8 @@ export const initialTransactions: Transaction[] = [
     timestamp: '2026-10-10 22:42:15',
     category: 'Crypto Exchange',
     merchantOrRecipient: 'BitVault Escrow Global Inc.',
-    location: {
-      city: 'Lagos',
-      country: 'Nigeria',
-      ip: '197.210.226.4',
-      flag: '🇳🇬'
-    },
-    device: {
-      type: 'Desktop',
-      os: 'Linux x86_64',
-      browser: 'Tor Browser 13.5',
-      fingerprint: 'fp-99x-anon-proxy-001',
-      isTrusted: false
-    },
+    location: { city: 'Lagos', country: 'Nigeria', ip: '197.210.226.4', flag: '🇳🇬' },
+    device: { type: 'Desktop', os: 'Linux x86_64', browser: 'Tor Browser 13.5', fingerprint: 'fp-99x-anon-proxy-001', isTrusted: false },
     velocityCount: 5,
     riskScore: 94,
     status: 'BLOCKED',
@@ -154,14 +141,7 @@ export const initialTransactions: Transaction[] = [
       'Untrusted device running anonymized Tor browser node'
     ],
     isFraud: true,
-    riskBreakdown: {
-      amountRisk: 92,
-      velocityRisk: 95,
-      geoRisk: 98,
-      merchantRisk: 88,
-      deviceRisk: 95,
-      behavioralRisk: 90
-    }
+    riskBreakdown: { amountRisk: 92, velocityRisk: 95, geoRisk: 98, merchantRisk: 88, deviceRisk: 95, behavioralRisk: 90 }
   },
   {
     id: 'TX-90409',
@@ -173,32 +153,14 @@ export const initialTransactions: Transaction[] = [
     timestamp: '2026-10-10 22:07:00',
     category: 'Food & Dining',
     merchantOrRecipient: 'Blue Bottle Coffee Manhattan',
-    location: {
-      city: 'New York',
-      country: 'United States',
-      ip: '68.192.12.84',
-      flag: '🇺🇸'
-    },
-    device: {
-      type: 'Mobile',
-      os: 'iOS 19.1',
-      browser: 'Mobile Safari',
-      fingerprint: 'fp-user-alex-iphone-16',
-      isTrusted: true
-    },
+    location: { city: 'New York', country: 'United States', ip: '68.192.12.84', flag: '🇺🇸' },
+    device: { type: 'Mobile', os: 'iOS 19.1', browser: 'Mobile Safari', fingerprint: 'fp-user-alex-iphone-16', isTrusted: true },
     velocityCount: 1,
     riskScore: 6,
     status: 'APPROVED',
     anomalyReasons: [],
     isFraud: false,
-    riskBreakdown: {
-      amountRisk: 4,
-      velocityRisk: 5,
-      geoRisk: 2,
-      merchantRisk: 3,
-      deviceRisk: 1,
-      behavioralRisk: 5
-    }
+    riskBreakdown: { amountRisk: 4, velocityRisk: 5, geoRisk: 2, merchantRisk: 3, deviceRisk: 1, behavioralRisk: 5 }
   },
   {
     id: 'TX-90398',
@@ -210,19 +172,8 @@ export const initialTransactions: Transaction[] = [
     timestamp: '2026-10-10 21:18:40',
     category: 'Peer-to-Peer Wire',
     merchantOrRecipient: 'Wire Transfer to Dmitry Petrov',
-    location: {
-      city: 'Minsk',
-      country: 'Belarus',
-      ip: '178.120.44.19',
-      flag: '🇧🇾'
-    },
-    device: {
-      type: 'Mobile',
-      os: 'Android 14',
-      browser: 'Chrome Mobile',
-      fingerprint: 'fp-unregistered-device-882',
-      isTrusted: false
-    },
+    location: { city: 'Minsk', country: 'Belarus', ip: '178.120.44.19', flag: '🇧🇾' },
+    device: { type: 'Mobile', os: 'Android 14', browser: 'Chrome Mobile', fingerprint: 'fp-unregistered-device-882', isTrusted: false },
     velocityCount: 3,
     riskScore: 78,
     status: 'FLAGGED',
@@ -232,14 +183,7 @@ export const initialTransactions: Transaction[] = [
       'Cross-border destination flagged for elevated wire risk'
     ],
     isFraud: true,
-    riskBreakdown: {
-      amountRisk: 75,
-      velocityRisk: 68,
-      geoRisk: 84,
-      merchantRisk: 72,
-      deviceRisk: 80,
-      behavioralRisk: 79
-    }
+    riskBreakdown: { amountRisk: 75, velocityRisk: 68, geoRisk: 84, merchantRisk: 72, deviceRisk: 80, behavioralRisk: 79 }
   },
   {
     id: 'TX-90377',
@@ -251,32 +195,14 @@ export const initialTransactions: Transaction[] = [
     timestamp: '2026-10-10 19:45:11',
     category: 'Online Purchase',
     merchantOrRecipient: 'Amazon Marketplace US',
-    location: {
-      city: 'Seattle',
-      country: 'United States',
-      ip: '73.181.99.12',
-      flag: '🇺🇸'
-    },
-    device: {
-      type: 'Desktop',
-      os: 'macOS Sonoma',
-      browser: 'Google Chrome 130',
-      fingerprint: 'fp-elena-macbook-pro',
-      isTrusted: true
-    },
+    location: { city: 'Seattle', country: 'United States', ip: '73.181.99.12', flag: '🇺🇸' },
+    device: { type: 'Desktop', os: 'macOS Sonoma', browser: 'Google Chrome 130', fingerprint: 'fp-elena-macbook-pro', isTrusted: true },
     velocityCount: 1,
     riskScore: 12,
     status: 'APPROVED',
     anomalyReasons: [],
     isFraud: false,
-    riskBreakdown: {
-      amountRisk: 10,
-      velocityRisk: 8,
-      geoRisk: 5,
-      merchantRisk: 7,
-      deviceRisk: 3,
-      behavioralRisk: 12
-    }
+    riskBreakdown: { amountRisk: 10, velocityRisk: 8, geoRisk: 5, merchantRisk: 7, deviceRisk: 3, behavioralRisk: 12 }
   },
   {
     id: 'TX-90355',
@@ -288,19 +214,8 @@ export const initialTransactions: Transaction[] = [
     timestamp: '2026-10-10 18:22:04',
     category: 'ATM Cash',
     merchantOrRecipient: 'Standalone Casino ATM #401',
-    location: {
-      city: 'Las Vegas',
-      country: 'United States',
-      ip: '198.54.120.3',
-      flag: '🇺🇸'
-    },
-    device: {
-      type: 'ATM',
-      os: 'Windows Embedded',
-      browser: 'ATM Terminal 2.1',
-      fingerprint: 'atm-pos-vegas-401',
-      isTrusted: false
-    },
+    location: { city: 'Las Vegas', country: 'United States', ip: '198.54.120.3', flag: '🇺🇸' },
+    device: { type: 'ATM', os: 'Windows Embedded', browser: 'ATM Terminal 2.1', fingerprint: 'atm-pos-vegas-401', isTrusted: false },
     velocityCount: 4,
     riskScore: 82,
     status: 'FLAGGED',
@@ -310,14 +225,7 @@ export const initialTransactions: Transaction[] = [
       'High-risk merchant terminal category: Casino gaming zone'
     ],
     isFraud: true,
-    riskBreakdown: {
-      amountRisk: 88,
-      velocityRisk: 82,
-      geoRisk: 60,
-      merchantRisk: 85,
-      deviceRisk: 74,
-      behavioralRisk: 81
-    }
+    riskBreakdown: { amountRisk: 88, velocityRisk: 82, geoRisk: 60, merchantRisk: 85, deviceRisk: 74, behavioralRisk: 81 }
   },
   {
     id: 'TX-90320',
@@ -329,32 +237,14 @@ export const initialTransactions: Transaction[] = [
     timestamp: '2026-10-10 16:10:00',
     category: 'Groceries',
     merchantOrRecipient: 'Whole Foods Market Tribeca',
-    location: {
-      city: 'New York',
-      country: 'United States',
-      ip: '68.192.12.84',
-      flag: '🇺🇸'
-    },
-    device: {
-      type: 'POS',
-      os: 'Verifone OS',
-      browser: 'Contactless EMV Chip',
-      fingerprint: 'pos-wfm-nyc-terminal-11',
-      isTrusted: true
-    },
+    location: { city: 'New York', country: 'United States', ip: '68.192.12.84', flag: '🇺🇸' },
+    device: { type: 'POS', os: 'Verifone OS', browser: 'Contactless EMV Chip', fingerprint: 'pos-wfm-nyc-terminal-11', isTrusted: true },
     velocityCount: 1,
     riskScore: 8,
     status: 'APPROVED',
     anomalyReasons: [],
     isFraud: false,
-    riskBreakdown: {
-      amountRisk: 8,
-      velocityRisk: 6,
-      geoRisk: 4,
-      merchantRisk: 2,
-      deviceRisk: 1,
-      behavioralRisk: 4
-    }
+    riskBreakdown: { amountRisk: 8, velocityRisk: 6, geoRisk: 4, merchantRisk: 2, deviceRisk: 1, behavioralRisk: 4 }
   },
   {
     id: 'TX-90299',
@@ -366,19 +256,8 @@ export const initialTransactions: Transaction[] = [
     timestamp: '2026-10-10 14:05:30',
     category: 'Offshore Escrow',
     merchantOrRecipient: 'Cayman Global Wealth Transfer',
-    location: {
-      city: 'George Town',
-      country: 'Cayman Islands',
-      ip: '190.10.45.18',
-      flag: '🇰🇾'
-    },
-    device: {
-      type: 'Desktop',
-      os: 'Unknown / VPN Proxy',
-      browser: 'Headless Chrome Automation',
-      fingerprint: 'fp-bot-headless-0921',
-      isTrusted: false
-    },
+    location: { city: 'George Town', country: 'Cayman Islands', ip: '190.10.45.18', flag: '🇰🇾' },
+    device: { type: 'Desktop', os: 'Unknown / VPN Proxy', browser: 'Headless Chrome Automation', fingerprint: 'fp-bot-headless-0921', isTrusted: false },
     velocityCount: 6,
     riskScore: 98,
     status: 'BLOCKED',
@@ -389,14 +268,7 @@ export const initialTransactions: Transaction[] = [
       'Critical risk score: 98/100 triggers automated safety lockdown'
     ],
     isFraud: true,
-    riskBreakdown: {
-      amountRisk: 99,
-      velocityRisk: 96,
-      geoRisk: 95,
-      merchantRisk: 98,
-      deviceRisk: 99,
-      behavioralRisk: 97
-    }
+    riskBreakdown: { amountRisk: 99, velocityRisk: 96, geoRisk: 95, merchantRisk: 98, deviceRisk: 99, behavioralRisk: 97 }
   },
   {
     id: 'TX-90264',
@@ -408,19 +280,8 @@ export const initialTransactions: Transaction[] = [
     timestamp: '2026-10-10 11:58:12',
     category: 'Online Purchase',
     merchantOrRecipient: 'Digital Card Verification Auth',
-    location: {
-      city: 'Frankfurt',
-      country: 'Germany',
-      ip: '85.214.132.88',
-      flag: '🇩🇪'
-    },
-    device: {
-      type: 'Desktop',
-      os: 'Windows 11',
-      browser: 'Firefox 128',
-      fingerprint: 'fp-unverified-ff-ger',
-      isTrusted: false
-    },
+    location: { city: 'Frankfurt', country: 'Germany', ip: '85.214.132.88', flag: '🇩🇪' },
+    device: { type: 'Desktop', os: 'Windows 11', browser: 'Firefox 128', fingerprint: 'fp-unverified-ff-ger', isTrusted: false },
     velocityCount: 8,
     riskScore: 74,
     status: 'FLAGGED',
@@ -430,14 +291,7 @@ export const initialTransactions: Transaction[] = [
       'Cardholder typical billing geo is North America'
     ],
     isFraud: true,
-    riskBreakdown: {
-      amountRisk: 40,
-      velocityRisk: 88,
-      geoRisk: 72,
-      merchantRisk: 80,
-      deviceRisk: 75,
-      behavioralRisk: 85
-    }
+    riskBreakdown: { amountRisk: 40, velocityRisk: 88, geoRisk: 72, merchantRisk: 80, deviceRisk: 75, behavioralRisk: 85 }
   },
   {
     id: 'TX-90240',
@@ -449,36 +303,18 @@ export const initialTransactions: Transaction[] = [
     timestamp: '2026-10-10 09:12:00',
     category: 'Utilities & Bills',
     merchantOrRecipient: 'ConEdison Electric & Gas',
-    location: {
-      city: 'New York',
-      country: 'United States',
-      ip: '68.192.12.84',
-      flag: '🇺🇸'
-    },
-    device: {
-      type: 'Desktop',
-      os: 'macOS Sequoia',
-      browser: 'Safari 18',
-      fingerprint: 'fp-alex-home-mac',
-      isTrusted: true
-    },
+    location: { city: 'New York', country: 'United States', ip: '68.192.12.84', flag: '🇺🇸' },
+    device: { type: 'Desktop', os: 'macOS Sequoia', browser: 'Safari 18', fingerprint: 'fp-alex-home-mac', isTrusted: true },
     velocityCount: 1,
     riskScore: 15,
     status: 'APPROVED',
     anomalyReasons: [],
     isFraud: false,
-    riskBreakdown: {
-      amountRisk: 18,
-      velocityRisk: 4,
-      geoRisk: 2,
-      merchantRisk: 5,
-      deviceRisk: 2,
-      behavioralRisk: 8
-    }
+    riskBreakdown: { amountRisk: 18, velocityRisk: 4, geoRisk: 2, merchantRisk: 5, deviceRisk: 2, behavioralRisk: 8 }
   }
 ];
 
-export const initialAlerts: FraudAlert[] = [
+export const initialAlerts = [
   {
     id: 'ALT-1092',
     transactionId: 'TX-90412',
@@ -566,7 +402,7 @@ export const initialAlerts: FraudAlert[] = [
   }
 ];
 
-export const initialFeedbacks: ModelFeedback[] = [
+export const initialFeedbacks = [
   {
     id: 'FB-401',
     caseId: 'CASE-9021',

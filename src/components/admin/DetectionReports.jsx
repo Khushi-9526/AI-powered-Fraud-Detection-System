@@ -1,10 +1,9 @@
 import React, { useState } from 'react';
-import { Transaction, ModelFeedback } from '../../types/fraud';
 import {
   CategoryBarChart,
   RiskDistributionHistogram,
   FraudTrendTimeline
-} from '../charts/FraudCharts';
+} from '../charts/FraudCharts.jsx';
 import {
   FileText,
   Search,
@@ -21,22 +20,16 @@ import {
   CheckCircle2
 } from 'lucide-react';
 
-interface Props {
-  transactions: Transaction[];
-  onAddFeedback: (feedback: Omit<ModelFeedback, 'id' | 'timestamp'>) => void;
-  onUpdateTransactionStatus: (txId: string, status: Transaction['status']) => void;
-}
-
-export const DetectionReports: React.FC<Props> = ({
+export const DetectionReports = ({
   transactions,
   onAddFeedback,
   onUpdateTransactionStatus
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'BLOCKED' | 'FLAGGED' | 'CHALLENGED'>('ALL');
-  const [selectedCase, setSelectedCase] = useState<Transaction | null>(null);
+  const [statusFilter, setStatusFilter] = useState('ALL');
+  const [selectedCase, setSelectedCase] = useState(null);
   const [investigatorNote, setInvestigatorNote] = useState('');
-  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState(null);
 
   // Filter fraud cases
   const fraudCases = transactions.filter(t => t.isFraud || t.status === 'FLAGGED' || t.status === 'BLOCKED' || t.riskScore >= 50);
@@ -61,7 +54,7 @@ export const DetectionReports: React.FC<Props> = ({
     ? ((fraudCases.length / totalTransactionsCount) * 100).toFixed(1)
     : '0';
 
-  const handleCaseAction = (verdict: 'CONFIRMED_FRAUD' | 'FALSE_POSITIVE', newStatus: Transaction['status']) => {
+  const handleCaseAction = (verdict, newStatus) => {
     if (!selectedCase) return;
 
     onAddFeedback({
@@ -83,12 +76,32 @@ export const DetectionReports: React.FC<Props> = ({
     }, 5000);
   };
 
+  const escapeCsvCell = (raw) => {
+    const cleaned = String(raw ?? '').replace(/[\r\n]+/g, ' ');
+    const safe = /^[=+\-@\t]/.test(cleaned) ? `'${cleaned}` : cleaned;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
   const handleExportCSV = () => {
     const headers = 'Case_ID,User_Name,Account,Amount,Currency,Timestamp,Category,Merchant,City,Country,Risk_Score,Status,Triggers\n';
-    const rows = filteredCases.map(c => 
-      `"${c.id}","${c.userName}","${c.accountNumber}","${c.amount}","${c.currency}","${c.timestamp}","${c.category}","${c.merchantOrRecipient}","${c.location.city}","${c.location.country}","${c.riskScore}","${c.status}","${c.anomalyReasons.join(' | ')}"`
+    const rows = filteredCases.map(c =>
+      [
+        c.id,
+        c.userName,
+        c.accountNumber,
+        c.amount,
+        c.currency,
+        c.timestamp,
+        c.category,
+        c.merchantOrRecipient,
+        c.location.city,
+        c.location.country,
+        c.riskScore,
+        c.status,
+        c.anomalyReasons.join(' | ')
+      ].map(escapeCsvCell).join(',')
     );
-    const blob = new Blob([headers + rows.join('\n')], { type: 'text/csv' });
+    const blob = new Blob([headers + rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -189,17 +202,14 @@ export const DetectionReports: React.FC<Props> = ({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-          {/* Chart 1: Category Bar Chart */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs min-w-0 overflow-hidden">
             <CategoryBarChart transactions={transactions} />
           </div>
 
-          {/* Chart 2: Risk Distribution Histogram */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs min-w-0 overflow-hidden">
             <RiskDistributionHistogram transactions={transactions} />
           </div>
 
-          {/* Chart 3: Timeline Trend (Full Width for clean 24-hr layout) */}
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs lg:col-span-2 min-w-0 overflow-hidden">
             <FraudTrendTimeline transactions={transactions} />
           </div>
@@ -208,7 +218,6 @@ export const DetectionReports: React.FC<Props> = ({
 
       {/* DETECTED FRAUD CASES TABLE & DETAILED REPORT VIEWER */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
-        {/* Table Filters */}
         <div className="p-4 border-b border-slate-100 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-sm">
             <Search className="w-4 h-4 text-slate-500 absolute left-3 top-2.5" />
@@ -221,9 +230,8 @@ export const DetectionReports: React.FC<Props> = ({
             />
           </div>
 
-          {/* Segmented Filter */}
           <div className="flex items-center gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200">
-            {(['ALL', 'BLOCKED', 'FLAGGED', 'CHALLENGED'] as const).map(s => (
+            {['ALL', 'BLOCKED', 'FLAGGED', 'CHALLENGED'].map(s => (
               <button
                 key={s}
                 type="button"
@@ -240,7 +248,6 @@ export const DetectionReports: React.FC<Props> = ({
           </div>
         </div>
 
-        {/* Table List */}
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50 text-slate-500 border-b border-slate-200 uppercase tracking-wider font-semibold text-[11px]">
@@ -340,11 +347,10 @@ export const DetectionReports: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* DETAILED INVESTIGATION REPORT DRAWER / MODAL */}
+      {/* DETAILED INVESTIGATION REPORT MODAL */}
       {selectedCase && (
         <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white border border-slate-200 rounded-2xl w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl space-y-5 p-7 animate-in zoom-in-95 duration-200">
-            {/* Modal Header */}
             <div className="flex items-start justify-between border-b border-slate-100 pb-4">
               <div>
                 <div className="flex items-center gap-2">
@@ -374,7 +380,6 @@ export const DetectionReports: React.FC<Props> = ({
               </button>
             </div>
 
-            {/* Core Transaction Metrics */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-3 bg-slate-50 rounded-xl border border-slate-200">
                 <span className="text-[10px] text-slate-500 uppercase tracking-wider block font-medium">Transaction Value</span>
@@ -404,7 +409,6 @@ export const DetectionReports: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Triggered Anomaly Explanations */}
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700 flex items-center gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 text-rose-500" />
@@ -427,7 +431,6 @@ export const DetectionReports: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Feature Risk Factor Vector Breakdown */}
             <div className="space-y-2">
               <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
                 Machine Learning Anomaly Vector Breakdown
@@ -454,7 +457,6 @@ export const DetectionReports: React.FC<Props> = ({
               </div>
             </div>
 
-            {/* Raw Investigation Metadata */}
             <div className="p-3 bg-slate-50 text-slate-800 rounded-xl font-mono text-[11px] space-y-1 border border-slate-200">
               <div><span className="text-slate-600 font-semibold">User:</span> {selectedCase.userName} ({selectedCase.userId})</div>
               <div><span className="text-slate-600 font-semibold">Beneficiary:</span> {selectedCase.merchantOrRecipient}</div>
@@ -462,7 +464,6 @@ export const DetectionReports: React.FC<Props> = ({
               <div><span className="text-slate-600 font-semibold">IP Routing:</span> {selectedCase.location.ip} ({selectedCase.location.city}, {selectedCase.location.country})</div>
             </div>
 
-            {/* Investigator Action Form */}
             <div className="border-t border-slate-100 pt-4 space-y-3">
               <label className="block text-xs font-bold text-slate-800">
                 Investigator Action & ML Feedback Note

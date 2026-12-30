@@ -1,4 +1,4 @@
-import express, { type NextFunction, type Request, type Response } from 'express';
+import express from 'express';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -10,71 +10,13 @@ dotenv.config();
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-type UserRole = 'USER' | 'ADMIN';
-
-interface StoredAccount {
-  id: string;
-  username: string;
-  fullName: string;
-  accountNumber: string | null;
-  tier: string;
-  passwordSalt: string;
-  passwordHash: string;
-  role: UserRole;
-  totpSecret: string;
-  enabled: boolean;
-  createdAt: string;
-}
-
-interface StoredConfig {
-  version: number;
-  riskThresholdLow: number;
-  riskThresholdHigh: number;
-  maxSingleTransactionAmount: number;
-  velocityLimitPer5Min: number;
-  autoBlockAboveScore: number;
-  require2FAAboveAmount: number;
-  aiModelType: string;
-  updatedBy: string;
-  updatedAt: string;
-}
-
-interface StoredCaseNote {
-  id: string;
-  alertId: string;
-  authorUserId: string;
-  authorName: string;
-  content: string;
-  tag: 'INVESTIGATION' | 'ESCALATION' | 'HANDOFF' | 'VERDICT';
-  createdAt: string;
-}
-
-interface VaultData {
-  accounts: StoredAccount[];
-  config: StoredConfig;
-  caseAssignments: Record<string, { assignedAnalyst: string; workflowStatus: string }>;
-  caseNotes: Record<string, StoredCaseNote[]>;
-}
-
-interface AuthenticatedPrincipal {
-  userId: string;
-  username: string;
-  fullName: string;
-  accountNumber: string | null;
-  role: UserRole;
-}
-
-interface AuthedRequest extends Request {
-  principal?: AuthenticatedPrincipal;
-}
-
 // ---------------------------------------------------------------------------
 // Persistent Server-Side Vault (scrypt-hashed passwords + per-user TOTP)
 // ---------------------------------------------------------------------------
 const DATA_DIR = path.resolve(__dirname, '.data');
 const VAULT_FILE = path.join(DATA_DIR, 'vault.json');
 
-const DEFAULT_CONFIG: StoredConfig = {
+const DEFAULT_CONFIG = {
   version: 1,
   riskThresholdLow: 40,
   riskThresholdHigh: 75,
@@ -87,11 +29,11 @@ const DEFAULT_CONFIG: StoredConfig = {
   updatedAt: new Date().toISOString(),
 };
 
-function loadVault(): VaultData {
+function loadVault() {
   try {
     if (fs.existsSync(VAULT_FILE)) {
       const raw = fs.readFileSync(VAULT_FILE, 'utf8');
-      const parsed = JSON.parse(raw) as Partial<VaultData>;
+      const parsed = JSON.parse(raw);
       return {
         accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
         config: parsed.config ?? { ...DEFAULT_CONFIG },
@@ -110,7 +52,7 @@ function loadVault(): VaultData {
   };
 }
 
-function saveVault(vault: VaultData): void {
+function saveVault(vault) {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
   }
@@ -119,7 +61,7 @@ function saveVault(vault: VaultData): void {
   fs.renameSync(tmpFile, VAULT_FILE);
 }
 
-const vault: VaultData = loadVault();
+const vault = loadVault();
 
 // ---------------------------------------------------------------------------
 // Crypto Helpers: scrypt Password Hashing, RFC 6238 Base32 TOTP, HS256 JWT
@@ -129,13 +71,13 @@ const TOTP_STEP_SECONDS = 30;
 const ALLOWED_NOTE_TAGS = new Set(['INVESTIGATION', 'ESCALATION', 'HANDOFF', 'VERDICT']);
 const ALLOWED_WORKFLOW_STATUSES = new Set(['OPEN', 'INVESTIGATING', 'ESCALATED', 'RESOLVED']);
 
-function hashPasswordScrypt(password: string, existingSalt?: string): { salt: string; hash: string } {
+function hashPasswordScrypt(password, existingSalt) {
   const salt = existingSalt || crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(password, salt, 64);
   return { salt, hash: derived.toString('hex') };
 }
 
-function verifyPasswordScrypt(password: string, salt: string, expectedHexHash: string): boolean {
+function verifyPasswordScrypt(password, salt, expectedHexHash) {
   const { hash } = hashPasswordScrypt(password, salt);
   const actualBuf = Buffer.from(hash, 'hex');
   const expectedBuf = Buffer.from(expectedHexHash, 'hex');
@@ -143,7 +85,7 @@ function verifyPasswordScrypt(password: string, salt: string, expectedHexHash: s
   return crypto.timingSafeEqual(actualBuf, expectedBuf);
 }
 
-function encodeBase32(bytes: Buffer): string {
+function encodeBase32(bytes) {
   let result = '';
   let buffer = 0;
   let bitsLeft = 0;
@@ -161,9 +103,9 @@ function encodeBase32(bytes: Buffer): string {
   return result;
 }
 
-function decodeBase32(input: string): Buffer {
+function decodeBase32(input) {
   const normalized = input.trim().replace(/[=\s]/g, '').toUpperCase();
-  const out: number[] = [];
+  const out = [];
   let buffer = 0;
   let bitsLeft = 0;
   for (let i = 0; i < normalized.length; i++) {
@@ -181,11 +123,11 @@ function decodeBase32(input: string): Buffer {
   return Buffer.from(out);
 }
 
-function generateUserTotpSecret(): string {
+function generateUserTotpSecret() {
   return encodeBase32(crypto.randomBytes(20));
 }
 
-function generateTotpForStep(step: number, keyBytes: Buffer): string {
+function generateTotpForStep(step, keyBytes) {
   const counter = Buffer.alloc(8);
   counter.writeUInt32BE(Math.floor(step / 0x100000000), 0);
   counter.writeUInt32BE(step >>> 0, 4);
@@ -200,12 +142,12 @@ function generateTotpForStep(step: number, keyBytes: Buffer): string {
   return String(binary % 1_000_000).padStart(6, '0');
 }
 
-function verifyUserTotp(code: string, userBase32Secret: string): boolean {
+function verifyUserTotp(code, userBase32Secret) {
   if (!userBase32Secret || !userBase32Secret.trim()) return false;
   const trimmed = (code || '').trim();
   if (!/^\d{6}$/.test(trimmed)) return false;
 
-  let keyBytes: Buffer;
+  let keyBytes;
   try {
     keyBytes = decodeBase32(userBase32Secret);
   } catch {
@@ -225,13 +167,13 @@ function verifyUserTotp(code: string, userBase32Secret: string): boolean {
   return false;
 }
 
-function buildOtpAuthUri(issuer: string, accountLabel: string, secret: string): string {
+function buildOtpAuthUri(issuer, accountLabel, secret) {
   const encIssuer = encodeURIComponent(issuer);
   const encLabel = encodeURIComponent(`${issuer}:${accountLabel}`);
   return `otpauth://totp/${encLabel}?secret=${secret}&issuer=${encIssuer}&algorithm=SHA1&digits=6&period=${TOTP_STEP_SECONDS}`;
 }
 
-function resolveJwtSecret(): Buffer {
+function resolveJwtSecret() {
   const configured = (process.env.SECURITY_JWT_SECRET || '').trim();
   if (configured.length >= 32) {
     return Buffer.from(configured, 'utf8');
@@ -245,7 +187,7 @@ function resolveJwtSecret(): Buffer {
 const JWT_SIGNING_KEY = resolveJwtSecret();
 const JWT_EXPIRATION_SECONDS = 86400; // 24 hours
 
-function signJwt(account: StoredAccount): string {
+function signJwt(account) {
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: 'HS256', typ: 'JWT' })).toString('base64url');
   const payload = Buffer.from(
@@ -266,7 +208,7 @@ function signJwt(account: StoredAccount): string {
   return `${signingInput}.${signature}`;
 }
 
-function verifyJwt(token: string): AuthenticatedPrincipal | null {
+function verifyJwt(token) {
   const parts = token.split('.');
   if (parts.length !== 3) return null;
 
@@ -300,15 +242,15 @@ function verifyJwt(token: string): AuthenticatedPrincipal | null {
   }
 }
 
-function generateAccountNumber(): string {
+function generateAccountNumber() {
   const p1 = crypto.randomInt(1000, 10000);
   const p2 = crypto.randomInt(1000, 10000);
   const p3 = crypto.randomInt(1000, 10000);
   return `${p1}-${p2}-${p3}`;
 }
 
-// Optional env-based admin bootstrap when both password and username are provided
-function bootstrapAdminFromEnv(): void {
+// Optional env-based admin bootstrap when password is provided
+function bootstrapAdminFromEnv() {
   const envPass = (process.env.FRAUD_ADMIN_PASSWORD || '').trim();
   if (!envPass) return;
   if (vault.accounts.some(a => a.role === 'ADMIN')) return;
@@ -338,7 +280,7 @@ bootstrapAdminFromEnv();
 // ---------------------------------------------------------------------------
 // Auth & RBAC Middleware
 // ---------------------------------------------------------------------------
-function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
+function requireAuth(req, res, next) {
   const header = req.headers.authorization || '';
   if (!header.startsWith('Bearer ')) {
     res.status(401).json({ error: 'Unauthorized', message: 'Valid Bearer JWT authentication is required.' });
@@ -353,7 +295,7 @@ function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): voi
   next();
 }
 
-function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): void {
+function requireAdmin(req, res, next) {
   if (!req.principal || req.principal.role !== 'ADMIN') {
     res.status(403).json({ error: 'Forbidden', message: 'Administrator role is required.' });
     return;
@@ -364,11 +306,11 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction): vo
 // ---------------------------------------------------------------------------
 // Express Application Setup
 // ---------------------------------------------------------------------------
-async function startServer(): Promise<void> {
+async function startServer() {
   const app = express();
   app.use(express.json({ limit: '1mb' }));
 
-  // 1. Public Auth Endpoints (no public sample-TOTP endpoint!)
+  // 1. Public Auth Endpoints
   app.get('/api/v1/auth/bootstrap-status', (_req, res) => {
     res.json({
       adminInitialized: vault.accounts.some(a => a.role === 'ADMIN'),
@@ -400,7 +342,7 @@ async function startServer(): Promise<void> {
 
     const { salt, hash } = hashPasswordScrypt(password);
     const totpSecret = generateUserTotpSecret();
-    const admin: StoredAccount = {
+    const admin = {
       id: `ADM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
       username,
       fullName,
@@ -455,7 +397,7 @@ async function startServer(): Promise<void> {
 
     const { salt, hash } = hashPasswordScrypt(password);
     const totpSecret = generateUserTotpSecret();
-    const user: StoredAccount = {
+    const user = {
       id: `USR-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
       username,
       fullName,
@@ -463,7 +405,7 @@ async function startServer(): Promise<void> {
       tier: 'Premier Checking',
       passwordSalt: salt,
       passwordHash: hash,
-      role: 'USER', // Always least-privilege USER role
+      role: 'USER',
       totpSecret,
       enabled: true,
       createdAt: new Date().toISOString(),
@@ -544,7 +486,7 @@ async function startServer(): Promise<void> {
     });
   });
 
-  app.get('/api/v1/auth/me', requireAuth, (req: AuthedRequest, res) => {
+  app.get('/api/v1/auth/me', requireAuth, (req, res) => {
     res.json(req.principal);
   });
 
@@ -553,7 +495,7 @@ async function startServer(): Promise<void> {
     res.json(vault.config);
   });
 
-  app.post('/api/v1/admin/config', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/v1/admin/config', requireAuth, requireAdmin, (req, res) => {
     const low = Number(req.body?.riskThresholdLow);
     const high = Number(req.body?.riskThresholdHigh);
     const autoBlock = Number(req.body?.autoBlockAboveScore);
@@ -593,7 +535,7 @@ async function startServer(): Promise<void> {
       autoBlockAboveScore: Math.round(autoBlock),
       require2FAAboveAmount: req2fa,
       aiModelType: String(req.body?.aiModelType || 'ENSEMBLE_HYBRID').slice(0, 64),
-      updatedBy: `${req.principal!.fullName} (${req.principal!.username})`,
+      updatedBy: `${req.principal.fullName} (${req.principal.username})`,
       updatedAt: new Date().toISOString(),
     };
     saveVault(vault);
@@ -605,7 +547,7 @@ async function startServer(): Promise<void> {
     res.json(vault.caseNotes[alertId] || []);
   });
 
-  app.post('/api/v1/admin/cases/:alertId/notes', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  app.post('/api/v1/admin/cases/:alertId/notes', requireAuth, requireAdmin, (req, res) => {
     const alertId = String(req.params.alertId || '');
     const content = String(req.body?.content || '').trim();
     const tag = String(req.body?.tag || 'INVESTIGATION').trim().toUpperCase();
@@ -619,13 +561,13 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    const note: StoredCaseNote = {
+    const note = {
       id: `NOTE-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
       alertId,
-      authorUserId: req.principal!.userId,
-      authorName: req.principal!.fullName,
+      authorUserId: req.principal.userId,
+      authorName: req.principal.fullName,
       content,
-      tag: tag as StoredCaseNote['tag'],
+      tag,
       createdAt: new Date().toISOString(),
     };
     vault.caseNotes[alertId] = [...(vault.caseNotes[alertId] || []), note];
@@ -633,7 +575,7 @@ async function startServer(): Promise<void> {
     res.status(201).json(note);
   });
 
-  app.patch('/api/v1/admin/cases/:alertId/assign', requireAuth, requireAdmin, (req: AuthedRequest, res) => {
+  app.patch('/api/v1/admin/cases/:alertId/assign', requireAuth, requireAdmin, (req, res) => {
     const alertId = String(req.params.alertId || '');
     const assignedAnalyst = String(req.body?.assignedAnalyst || '').trim();
     const workflowStatus = String(req.body?.workflowStatus || '').trim().toUpperCase();
@@ -644,11 +586,11 @@ async function startServer(): Promise<void> {
     }
 
     vault.caseAssignments[alertId] = { assignedAnalyst, workflowStatus };
-    const handoffNote: StoredCaseNote = {
+    const handoffNote = {
       id: `NOTE-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
       alertId,
-      authorUserId: req.principal!.userId,
-      authorName: req.principal!.fullName,
+      authorUserId: req.principal.userId,
+      authorName: req.principal.fullName,
       content: `Assigned case to ${assignedAnalyst} with status ${workflowStatus}.`,
       tag: 'HANDOFF',
       createdAt: new Date().toISOString(),

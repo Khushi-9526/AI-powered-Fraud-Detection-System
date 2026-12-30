@@ -1,6 +1,5 @@
 import React, { useState } from 'react';
-import { Transaction, FraudAlert, SystemConfig, AlgorithmModel } from '../../types/fraud';
-import { analyzeTransaction } from '../../services/fraudEngine';
+import { analyzeTransaction } from '../../services/fraudEngine.js';
 import {
   BellRing,
   AlertTriangle,
@@ -13,18 +12,7 @@ import {
   Sparkles
 } from 'lucide-react';
 
-interface Props {
-  userName?: string;
-  accountNumber?: string;
-  alerts: FraudAlert[];
-  transactions: Transaction[];
-  systemConfig: SystemConfig;
-  activeModel: AlgorithmModel;
-  onNewTransaction: (tx: Transaction, alert?: FraudAlert) => void;
-  onResolveAlert: (alertId: string, action: 'VERIFIED' | 'DISPUTED' | 'BLOCKED', note?: string) => void;
-}
-
-export const UserDashboard: React.FC<Props> = ({
+export const UserDashboard = ({
   userName = 'Alexander Wright',
   accountNumber = '**** **** 4829',
   alerts,
@@ -34,29 +22,26 @@ export const UserDashboard: React.FC<Props> = ({
   onNewTransaction,
   onResolveAlert
 }) => {
-  const [activeTab, setActiveTab] = useState<'ALERTS' | 'NEW_TX' | 'HISTORY'>('ALERTS');
+  const [activeTab, setActiveTab] = useState('ALERTS');
 
   // Transaction form state
-  const [amount, setAmount] = useState<string>('75.00');
-  const [category, setCategory] = useState<string>('Online Purchase');
-  const [merchant, setMerchant] = useState<string>('Apple Online Store');
-  const [country, setCountry] = useState<string>('United States');
-  const [city, setCity] = useState<string>('New York');
-  const [deviceType, setDeviceType] = useState<'Mobile' | 'Desktop' | 'POS' | 'ATM'>('Mobile');
-  const [useTorOrVPN, setUseTorOrVPN] = useState<boolean>(false);
-  const [velocityBurst, setVelocityBurst] = useState<number>(1);
+  const [amount, setAmount] = useState('75.00');
+  const [category, setCategory] = useState('Online Purchase');
+  const [merchant, setMerchant] = useState('Apple Online Store');
+  const [country, setCountry] = useState('United States');
+  const [city, setCity] = useState('New York');
+  const [deviceType, setDeviceType] = useState('Mobile');
+  const [useTorOrVPN, setUseTorOrVPN] = useState(false);
+  const [velocityBurst, setVelocityBurst] = useState(1);
 
   // Result dialog for newly submitted transaction
-  const [lastSubmittedResult, setLastSubmittedResult] = useState<{
-    tx: Transaction;
-    alert?: FraudAlert;
-  } | null>(null);
+  const [lastSubmittedResult, setLastSubmittedResult] = useState(null);
 
   // Filter alerts by active status
   const activeAlerts = alerts.filter(a => a.status === 'ACTIVE');
   const userTransactions = transactions.filter(t => t.userId === 'USR-8821' || t.userName.toLowerCase() === userName.toLowerCase());
 
-  const handleQuickScenario = (type: 'SAFE' | 'VELOCITY' | 'OFFSHORE_CRYPTO' | 'LARGE_WIRE') => {
+  const handleQuickScenario = (type) => {
     if (type === 'SAFE') {
       setAmount('12.50');
       setCategory('Food & Dining');
@@ -96,7 +81,7 @@ export const UserDashboard: React.FC<Props> = ({
     }
   };
 
-  const handleSubmitTransaction = (e: React.FormEvent) => {
+  const handleSubmitTransaction = (e) => {
     e.preventDefault();
     const numAmount = parseFloat(amount) || 0;
     if (numAmount <= 0) return;
@@ -104,7 +89,7 @@ export const UserDashboard: React.FC<Props> = ({
     const txId = `TX-${Math.floor(10000 + Math.random() * 90000)}`;
     const now = new Date().toISOString().replace('T', ' ').substring(0, 19);
 
-    const baseTxPayload: Omit<Transaction, 'riskScore' | 'status' | 'isFraud' | 'anomalyReasons' | 'riskBreakdown'> = {
+    const baseTxPayload = {
       id: txId,
       userId: 'USR-8821',
       userName: userName,
@@ -133,12 +118,12 @@ export const UserDashboard: React.FC<Props> = ({
     // Run AI Detection Analysis
     const detection = analyzeTransaction(baseTxPayload, systemConfig, activeModel);
 
-    const fullTx: Transaction = {
+    const fullTx = {
       ...baseTxPayload,
       ...detection
     };
 
-    let newAlert: FraudAlert | undefined = undefined;
+    let newAlert = undefined;
     if (detection.isFraud || detection.status === 'FLAGGED' || detection.status === 'BLOCKED' || detection.riskScore >= 60) {
       newAlert = {
         id: `ALT-${Math.floor(1000 + Math.random() * 9000)}`,
@@ -524,7 +509,7 @@ export const UserDashboard: React.FC<Props> = ({
                   </label>
                   <select
                     value={deviceType}
-                    onChange={e => setDeviceType(e.target.value as any)}
+                    onChange={e => setDeviceType(e.target.value)}
                     className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-900 focus:outline-none focus:border-teal-500 focus:bg-white font-medium"
                   >
                     <option value="Mobile">Mobile App (Authorized iPhone)</option>

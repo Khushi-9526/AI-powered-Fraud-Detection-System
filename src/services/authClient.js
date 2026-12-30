@@ -1,56 +1,21 @@
 /**
- * Authentication & Per-User RFC 6238 TOTP Client Service.
- * Connects to the Spring Boot /api/v1/auth/* endpoints using signed Bearer JWTs held in memory.
- * When running in standalone Vite preview (without the Spring Boot JVM), provides an in-memory
- * PBKDF2 + per-user Web Crypto TOTP session vault with a one-time Admin bootstrap claim and
- * least-privilege Cardholder registration—never using hardcoded passwords or shared TOTP codes.
+ * Authentication & Per-User RFC 6238 TOTP Client Service (JavaScript).
+ * Connects to the backend /api/v1/auth/* endpoints using signed Bearer JWTs held in memory.
  */
-
-export interface AuthSession {
-  userId: string;
-  role: 'ADMIN' | 'USER';
-  name: string;
-  accountNumber?: string;
-  token: string;
-  backendConnected: boolean;
-}
-
-export interface EnrollmentResult {
-  userId: string;
-  username: string;
-  fullName: string;
-  role: 'ADMIN' | 'USER';
-  accountNumber?: string;
-  totpSecret: string;
-  otpAuthUri: string;
-  message: string;
-  backendConnected: boolean;
-}
-
-interface LocalVaultAccount {
-  userId: string;
-  username: string;
-  fullName: string;
-  accountNumber?: string;
-  role: 'ADMIN' | 'USER';
-  passwordSaltHex: string;
-  passwordHashHex: string;
-  totpSecret: string;
-}
 
 const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 const TOTP_STEP_SECONDS = 30;
 
 // Strictly in-memory store for standalone preview fallback (never persisted to localStorage)
-const localVaultAccounts: LocalVaultAccount[] = [];
+const localVaultAccounts = [];
 
-function bytesToHex(bytes: Uint8Array): string {
+function bytesToHex(bytes) {
   return Array.from(bytes)
     .map(b => b.toString(16).padStart(2, '0'))
     .join('');
 }
 
-function hexToBytes(hex: string): Uint8Array {
+function hexToBytes(hex) {
   const out = new Uint8Array(hex.length / 2);
   for (let i = 0; i < out.length; i++) {
     out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
@@ -58,7 +23,7 @@ function hexToBytes(hex: string): Uint8Array {
   return out;
 }
 
-function encodeBase32(bytes: Uint8Array): string {
+function encodeBase32(bytes) {
   let result = '';
   let buffer = 0;
   let bitsLeft = 0;
@@ -76,9 +41,9 @@ function encodeBase32(bytes: Uint8Array): string {
   return result;
 }
 
-function decodeBase32(input: string): Uint8Array {
+function decodeBase32(input) {
   const normalized = input.trim().replace(/[=\s]/g, '').toUpperCase();
-  const out: number[] = [];
+  const out = [];
   let buffer = 0;
   let bitsLeft = 0;
   for (let i = 0; i < normalized.length; i++) {
@@ -96,13 +61,13 @@ function decodeBase32(input: string): Uint8Array {
   return new Uint8Array(out);
 }
 
-export function generateRandomBase32Secret(): string {
+export function generateRandomBase32Secret() {
   const raw = new Uint8Array(20);
   crypto.getRandomValues(raw);
   return encodeBase32(raw);
 }
 
-export async function generateTotpForSecret(base32Secret: string, offsetSteps = 0): Promise<string> {
+export async function generateTotpForSecret(base32Secret, offsetSteps = 0) {
   const keyBytes = decodeBase32(base32Secret);
   const step = Math.floor(Date.now() / 1000 / TOTP_STEP_SECONDS) + offsetSteps;
   const counter = new ArrayBuffer(8);
@@ -112,7 +77,7 @@ export async function generateTotpForSecret(base32Secret: string, offsetSteps = 
 
   const cryptoKey = await crypto.subtle.importKey(
     'raw',
-    keyBytes.buffer as ArrayBuffer,
+    keyBytes.buffer,
     { name: 'HMAC', hash: 'SHA-1' },
     false,
     ['sign']
@@ -127,7 +92,7 @@ export async function generateTotpForSecret(base32Secret: string, offsetSteps = 
   return (binary % 1_000_000).toString().padStart(6, '0');
 }
 
-async function verifyTotpForSecret(code: string, base32Secret: string): Promise<boolean> {
+async function verifyTotpForSecret(code, base32Secret) {
   const trimmed = code.trim();
   if (!/^\d{6}$/.test(trimmed)) return false;
   for (const offset of [-1, 0, 1]) {
@@ -137,7 +102,7 @@ async function verifyTotpForSecret(code: string, base32Secret: string): Promise<
   return false;
 }
 
-async function hashPassword(password: string, saltHex?: string): Promise<{ saltHex: string; hashHex: string }> {
+async function hashPassword(password, saltHex) {
   const salt = saltHex ? hexToBytes(saltHex) : crypto.getRandomValues(new Uint8Array(16));
   const keyMaterial = await crypto.subtle.importKey(
     'raw',
@@ -147,7 +112,7 @@ async function hashPassword(password: string, saltHex?: string): Promise<{ saltH
     ['deriveBits']
   );
   const derivedBits = await crypto.subtle.deriveBits(
-    { name: 'PBKDF2', salt: salt.buffer as ArrayBuffer, iterations: 100_000, hash: 'SHA-256' },
+    { name: 'PBKDF2', salt: salt.buffer, iterations: 100_000, hash: 'SHA-256' },
     keyMaterial,
     256
   );
@@ -157,7 +122,7 @@ async function hashPassword(password: string, saltHex?: string): Promise<{ saltH
   };
 }
 
-function generatePreviewAccountNumber(): string {
+function generatePreviewAccountNumber() {
   const nums = new Uint16Array(3);
   crypto.getRandomValues(nums);
   return Array.from(nums)
@@ -165,7 +130,7 @@ function generatePreviewAccountNumber(): string {
     .join('-');
 }
 
-async function tryFetchJson(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; data: any } | null> {
+async function tryFetchJson(url, init) {
   try {
     const res = await fetch(url, init);
     const contentType = res.headers.get('content-type') || '';
@@ -179,7 +144,7 @@ async function tryFetchJson(url: string, init?: RequestInit): Promise<{ ok: bool
   }
 }
 
-export async function checkBootstrapStatus(): Promise<{ adminInitialized: boolean; backendConnected: boolean }> {
+export async function checkBootstrapStatus() {
   const resp = await tryFetchJson('/api/v1/auth/bootstrap-status', { method: 'GET' });
   if (resp && resp.ok && typeof resp.data?.adminInitialized === 'boolean') {
     return { adminInitialized: resp.data.adminInitialized, backendConnected: true };
@@ -190,11 +155,7 @@ export async function checkBootstrapStatus(): Promise<{ adminInitialized: boolea
   };
 }
 
-export async function bootstrapAdminAccount(
-  username: string,
-  fullName: string,
-  password: string
-): Promise<EnrollmentResult> {
+export async function bootstrapAdminAccount(username, fullName, password) {
   const resp = await tryFetchJson('/api/v1/auth/bootstrap-admin', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -217,7 +178,6 @@ export async function bootstrapAdminAccount(
     };
   }
 
-  // Standalone preview fallback (no Spring Boot JVM active)
   if (localVaultAccounts.some(a => a.role === 'ADMIN')) {
     throw new Error('Administrator account is already initialized.');
   }
@@ -256,12 +216,7 @@ export async function bootstrapAdminAccount(
   };
 }
 
-export async function registerCardholderAccount(
-  username: string,
-  fullName: string,
-  accountNumber: string,
-  password: string
-): Promise<EnrollmentResult> {
+export async function registerCardholderAccount(username, fullName, accountNumber, password) {
   const resp = await tryFetchJson('/api/v1/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -290,7 +245,6 @@ export async function registerCardholderAccount(
     };
   }
 
-  // Standalone preview fallback (always least-privilege USER role)
   const normalized = username.trim();
   if (password.length < 8) {
     throw new Error('Password must be at least 8 characters.');
@@ -329,12 +283,7 @@ export async function registerCardholderAccount(
   };
 }
 
-export async function loginAccount(
-  identifier: string,
-  password: string,
-  totpCode: string,
-  portal: 'USER' | 'ADMIN'
-): Promise<AuthSession> {
+export async function loginAccount(identifier, password, totpCode, portal) {
   const resp = await tryFetchJson('/api/v1/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -360,7 +309,6 @@ export async function loginAccount(
     };
   }
 
-  // Standalone preview fallback: verify stored PBKDF2 hash + per-user TOTP + authoritative role
   const lookup = identifier.trim().toLowerCase();
   const account = localVaultAccounts.find(
     a =>
@@ -396,11 +344,7 @@ export async function loginAccount(
   };
 }
 
-export async function authorizedFetch(
-  url: string,
-  token: string,
-  init: RequestInit = {}
-): Promise<Response> {
+export async function authorizedFetch(url, token, init = {}) {
   const headers = new Headers(init.headers || {});
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);

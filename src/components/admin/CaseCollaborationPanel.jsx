@@ -1,6 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { FraudAlert, Transaction } from '../../types/fraud';
-import { authorizedFetch } from '../../services/authClient';
+import { authorizedFetch } from '../../services/authClient.js';
 import {
   Users,
   Sparkles,
@@ -13,23 +12,6 @@ import {
   ShieldAlert
 } from 'lucide-react';
 
-interface CaseNoteItem {
-  id: string;
-  alertId: string;
-  authorName: string;
-  content: string;
-  tag: 'INVESTIGATION' | 'ESCALATION' | 'HANDOFF' | 'VERDICT';
-  createdAt: string;
-}
-
-interface Props {
-  alerts: FraudAlert[];
-  transactions: Transaction[];
-  currentAdminName: string;
-  authToken?: string;
-  backendConnected?: boolean;
-}
-
 const SOC_TEAM_ANALYSTS = [
   'Sarah Vance (Chief Risk Officer)',
   'David Chen (Lead Anomaly Engineer)',
@@ -37,19 +19,19 @@ const SOC_TEAM_ANALYSTS = [
   'Marcus Reid (Sanctions Compliance)'
 ];
 
-export const CaseCollaborationPanel: React.FC<Props> = ({
+export const CaseCollaborationPanel = ({
   alerts,
   transactions,
   currentAdminName,
   authToken = '',
   backendConnected = false
 }) => {
-  const [selectedAlertId, setSelectedAlertId] = useState<string>(alerts[0]?.id || '');
-  const [assignments, setAssignments] = useState<Record<string, { analyst: string; status: 'OPEN' | 'INVESTIGATING' | 'ESCALATED' | 'RESOLVED' }>>({});
-  const [notesByAlert, setNotesByAlert] = useState<Record<string, CaseNoteItem[]>>({});
+  const [selectedAlertId, setSelectedAlertId] = useState(alerts[0]?.id || '');
+  const [assignments, setAssignments] = useState({});
+  const [notesByAlert, setNotesByAlert] = useState({});
   const [noteInput, setNoteInput] = useState('');
-  const [noteTag, setNoteTag] = useState<CaseNoteItem['tag']>('INVESTIGATION');
-  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [noteTag, setNoteTag] = useState('INVESTIGATION');
+  const [statusMessage, setStatusMessage] = useState(null);
 
   const selectedAlert = useMemo(
     () => alerts.find(a => a.id === selectedAlertId) || alerts[0] || null,
@@ -94,12 +76,12 @@ export const CaseCollaborationPanel: React.FC<Props> = ({
   }, [linkedTransaction]);
 
   const activeAssignment = selectedAlert
-    ? assignments[selectedAlert.id] || { analyst: SOC_TEAM_ANALYSTS[0], status: 'OPEN' as const }
-    : { analyst: SOC_TEAM_ANALYSTS[0], status: 'OPEN' as const };
+    ? assignments[selectedAlert.id] || { analyst: SOC_TEAM_ANALYSTS[0], status: 'OPEN' }
+    : { analyst: SOC_TEAM_ANALYSTS[0], status: 'OPEN' };
 
   const activeNotes = selectedAlert ? notesByAlert[selectedAlert.id] || [] : [];
 
-  const handleAssignCase = async (analyst: string, status: 'OPEN' | 'INVESTIGATING' | 'ESCALATED' | 'RESOLVED') => {
+  const handleAssignCase = async (analyst, status) => {
     if (!selectedAlert) return;
 
     if (backendConnected && authToken) {
@@ -114,7 +96,7 @@ export const CaseCollaborationPanel: React.FC<Props> = ({
     }
 
     setAssignments(prev => ({ ...prev, [selectedAlert.id]: { analyst, status } }));
-    const handoffNote: CaseNoteItem = {
+    const handoffNote = {
       id: `NOTE-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
       alertId: selectedAlert.id,
       authorName: currentAdminName,
@@ -130,7 +112,7 @@ export const CaseCollaborationPanel: React.FC<Props> = ({
     setTimeout(() => setStatusMessage(null), 3500);
   };
 
-  const handleAddNote = async (e: React.FormEvent) => {
+  const handleAddNote = async (e) => {
     e.preventDefault();
     if (!selectedAlert || noteInput.trim().length < 3) return;
 
@@ -145,7 +127,7 @@ export const CaseCollaborationPanel: React.FC<Props> = ({
       }
     }
 
-    const created: CaseNoteItem = {
+    const created = {
       id: `NOTE-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
       alertId: selectedAlert.id,
       authorName: currentAdminName,
@@ -160,8 +142,8 @@ export const CaseCollaborationPanel: React.FC<Props> = ({
     setNoteInput('');
   };
 
-  const escapeCsvCell = (raw: string) => {
-    const cleaned = raw.replace(/[\r\n]+/g, ' ');
+  const escapeCsvCell = (raw) => {
+    const cleaned = String(raw ?? '').replace(/[\r\n]+/g, ' ');
     const safe = /^[=+\-@\t]/.test(cleaned) ? `'${cleaned}` : cleaned;
     return `"${safe.replace(/"/g, '""')}"`;
   };
@@ -381,10 +363,7 @@ export const CaseCollaborationPanel: React.FC<Props> = ({
                     <select
                       value={activeAssignment.status}
                       onChange={e =>
-                        handleAssignCase(
-                          activeAssignment.analyst,
-                          e.target.value as 'OPEN' | 'INVESTIGATING' | 'ESCALATED' | 'RESOLVED'
-                        )
+                        handleAssignCase(activeAssignment.analyst, e.target.value)
                       }
                       className="w-full px-3 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg text-slate-900 focus:outline-none focus:border-teal-500"
                     >
@@ -425,7 +404,7 @@ export const CaseCollaborationPanel: React.FC<Props> = ({
                 <form onSubmit={handleAddNote} className="flex flex-col sm:flex-row gap-2">
                   <select
                     value={noteTag}
-                    onChange={e => setNoteTag(e.target.value as CaseNoteItem['tag'])}
+                    onChange={e => setNoteTag(e.target.value)}
                     className="px-2.5 py-2 text-xs bg-slate-50 border border-slate-200 rounded-xl text-slate-800 font-medium"
                   >
                     <option value="INVESTIGATION">INVESTIGATION</option>

@@ -1,16 +1,3 @@
-import {
-  Transaction,
-  SystemConfig,
-  RiskBreakdown,
-  TransactionStatus,
-  AlgorithmModel,
-  ModelFeedback,
-  FraudPredictionResult,
-  ServletTrace,
-  TrainingDataRow,
-  SQLTableInfo
-} from '../types/fraud';
-
 // Simulated known baseline profile for active user
 export const USER_BASELINE = {
   averageAmount: 115.00,
@@ -22,25 +9,12 @@ export const USER_BASELINE = {
   maxHistoricalSingleAmount: 1850.00
 };
 
-export interface DetectionResult {
-  riskScore: number; // 0-100
-  status: TransactionStatus;
-  isFraud: boolean;
-  anomalyReasons: string[];
-  riskBreakdown: RiskBreakdown;
-  prediction: FraudPredictionResult;
-}
-
 /**
- * AI & Rule-based ML Anomaly Detection Engine
- * Integrates logic from FraudDetectionEngine.java and FraudMLService.java
+ * AI & Rule-based ML Anomaly Detection Engine (JavaScript client mirror)
+ * Integrates logic from FraudDetectionEngine.java and AlgorithmRegistryService.java
  */
-export function analyzeTransaction(
-  tx: Omit<Transaction, 'riskScore' | 'status' | 'isFraud' | 'anomalyReasons' | 'riskBreakdown' | 'prediction'>,
-  config: SystemConfig,
-  activeModel?: AlgorithmModel
-): DetectionResult {
-  const reasons: string[] = [];
+export function analyzeTransaction(tx, config, activeModel) {
+  const reasons = [];
   const weights = config.featureWeights;
 
   // 1. AMOUNT ANOMALY SCORING
@@ -52,7 +26,6 @@ export function analyzeTransaction(
     amountRisk = Math.min(85, Math.round(50 + ((tx.amount - config.require2FAAboveAmount) / (config.maxSingleTransactionAmount - config.require2FAAboveAmount)) * 40));
     reasons.push(`High transfer value ($${tx.amount.toLocaleString()}) triggers mandatory 2FA security prompt`);
   } else {
-    // Z-score deviation from baseline
     const zScore = (tx.amount - USER_BASELINE.averageAmount) / USER_BASELINE.stdDevAmount;
     if (zScore > 5) {
       amountRisk = 65;
@@ -77,7 +50,7 @@ export function analyzeTransaction(
 
   // 3. GEOLOCATION & CROSS-BORDER ANOMALY
   let geoRisk = 0;
-  const isRestrictedCountry = config.restrictedCountries.some(rc => 
+  const isRestrictedCountry = config.restrictedCountries.some(rc =>
     tx.location.country.toLowerCase().includes(rc.toLowerCase())
   );
 
@@ -95,7 +68,7 @@ export function analyzeTransaction(
 
   // 4. MERCHANT & CATEGORY ANOMALY
   let merchantRisk = 0;
-  const isHighRiskCategory = config.highRiskCategories.some(cat => 
+  const isHighRiskCategory = config.highRiskCategories.some(cat =>
     cat.toLowerCase() === tx.category.toLowerCase()
   );
 
@@ -112,9 +85,9 @@ export function analyzeTransaction(
   // 5. DEVICE & FINGERPRINT INTEGRITY
   let deviceRisk = 0;
   const isTrustedFingerprint = USER_BASELINE.trustedDevices.includes(tx.device.fingerprint) || tx.device.isTrusted;
-  const isBotOrProxy = tx.device.browser.toLowerCase().includes('tor') || 
-                       tx.device.browser.toLowerCase().includes('headless') || 
-                       tx.device.os.toLowerCase().includes('vpn');
+  const isBotOrProxy = tx.device.browser.toLowerCase().includes('tor') ||
+    tx.device.browser.toLowerCase().includes('headless') ||
+    tx.device.os.toLowerCase().includes('vpn');
 
   if (isBotOrProxy) {
     deviceRisk = 96;
@@ -132,7 +105,7 @@ export function analyzeTransaction(
   const behavioralRisk = Math.min(100, Math.round(rawInteraction * sensitivityMultiplier));
 
   const totalWeight = weights.amount + weights.velocity + weights.geo + weights.merchant + weights.device + weights.behavioral;
-  
+
   const weightedScore = Math.round(
     (amountRisk * weights.amount +
       velocityRisk * weights.velocity +
@@ -145,7 +118,7 @@ export function analyzeTransaction(
   const finalScore = Math.min(100, Math.max(0, weightedScore));
 
   // Determine status and fraud flag
-  let status: TransactionStatus = 'APPROVED';
+  let status = 'APPROVED';
   let isFraud = false;
 
   if (finalScore >= config.autoBlockAboveScore || geoRisk >= 95 || (amountRisk >= 95 && velocityRisk >= 70)) {
@@ -162,11 +135,10 @@ export function analyzeTransaction(
     isFraud = false;
   }
 
-  // ML Prediction details (equivalent to FraudPrediction.java)
   const fraudProbability = Number((finalScore / 100).toFixed(3));
   const legitimateProbability = Number((1 - fraudProbability).toFixed(3));
 
-  const prediction: FraudPredictionResult = {
+  const prediction = {
     predictedClass: isFraud ? 'FRAUD' : 'LEGITIMATE',
     fraudProbability,
     legitimateProbability,
@@ -200,61 +172,13 @@ export function analyzeTransaction(
 }
 
 /**
- * Creates Servlet trace simulating FraudDetectionServlet.java doPost call
- */
-export function generateServletTrace(
-  tx: Omit<Transaction, 'riskScore' | 'status' | 'isFraud' | 'anomalyReasons' | 'riskBreakdown' | 'prediction'>,
-  detection: DetectionResult
-): ServletTrace {
-  return {
-    endpoint: '/FraudDetectionServlet',
-    method: 'POST',
-    timestamp: new Date().toISOString(),
-    statusCode: 200,
-    requestHeaders: {
-      'Host': 'localhost:8080',
-      'Content-Type': 'application/json',
-      'User-Agent': `${tx.device.browser} on ${tx.device.os}`,
-      'X-Forwarded-For': tx.location.ip,
-      'X-Device-Fingerprint': tx.device.fingerprint
-    },
-    requestPayload: {
-      transactionId: tx.id,
-      userId: tx.userId,
-      amount: tx.amount,
-      currency: tx.currency,
-      category: tx.category,
-      merchant: tx.merchantOrRecipient,
-      location: tx.location,
-      velocity5m: tx.velocityCount
-    },
-    responsePayload: {
-      transactionId: tx.id,
-      riskScore: detection.riskScore,
-      decision: detection.status,
-      isFraud: detection.isFraud,
-      probability: detection.prediction.fraudProbability,
-      triggers: detection.anomalyReasons
-    },
-    daoSqlExecuted: `INSERT INTO transactions (id, user_id, amount, category, merchant, location_city, risk_score, is_fraud, status) VALUES ('${tx.id}', '${tx.userId}', ${tx.amount}, '${tx.category}', '${tx.merchantOrRecipient.replace(/'/g, "''")}', '${tx.location.city}', ${detection.riskScore}, ${detection.isFraud ? 1 : 0}, '${detection.status}');`,
-    mlInferenceTimeMs: Math.floor(8 + Math.random() * 12)
-  };
-}
-
-/**
  * Retrain Algorithm with Admin Feedback & Updated Performance Metrics
- * (Implements ModelTrainer.java logic)
  */
-export function retrainModel(
-  currentModel: AlgorithmModel,
-  feedbacks: ModelFeedback[],
-  allTransactions: Transaction[]
-): { updatedModel: AlgorithmModel; performanceDelta: { accuracy: number; recall: number; f1: number } } {
+export function retrainModel(currentModel, feedbacks, allTransactions) {
   const confirmedFraudCount = feedbacks.filter(f => f.adminVerdict === 'CONFIRMED_FRAUD').length;
   const falsePositiveCount = feedbacks.filter(f => f.adminVerdict === 'FALSE_POSITIVE').length;
   const totalFeedback = feedbacks.length;
 
-  // Simulate gradient optimization & boundary refinement
   const newPrecision = Math.min(99.6, Number((currentModel.precision + (falsePositiveCount * 0.25) + 0.1).toFixed(1)));
   const newRecall = Math.min(99.2, Number((currentModel.recall + (confirmedFraudCount * 0.18) + 0.15).toFixed(1)));
   const newAccuracy = Math.min(99.8, Number((currentModel.accuracy + (totalFeedback * 0.08) + 0.1).toFixed(1)));
@@ -264,7 +188,7 @@ export function retrainModel(
   const [major, minor, patch] = currentModel.version.replace('v', '').split('.').map(Number);
   const nextVersion = `v${major}.${minor}.${(patch || 0) + 1}-retrained`;
 
-  const updatedModel: AlgorithmModel = {
+  const updatedModel = {
     ...currentModel,
     id: `model-${nextVersion}`,
     name: `Ensemble Anomaly Forest ${nextVersion} (Trained with fraud_training.csv)`,
@@ -299,8 +223,7 @@ export function retrainModel(
   return { updatedModel, performanceDelta };
 }
 
-// Initial records for fraud_training.csv from AI-Fraud-Detection-System-main
-export const INITIAL_TRAINING_DATASET: TrainingDataRow[] = [
+export const INITIAL_TRAINING_DATASET = [
   { id: 'TR-01', amount: 8450.00, hourOfDay: 23, velocity5m: 5, locationDevKm: 7400, merchantCategory: 'Crypto Exchange', deviceTrustScore: 10, isFraud: true, label: 'FRAUD' },
   { id: 'TR-02', amount: 14.80, hourOfDay: 8, velocity5m: 1, locationDevKm: 0, merchantCategory: 'Food & Dining', deviceTrustScore: 98, isFraud: false, label: 'LEGITIMATE' },
   { id: 'TR-03', amount: 3200.00, hourOfDay: 21, velocity5m: 3, locationDevKm: 6800, merchantCategory: 'Peer-to-Peer Wire', deviceTrustScore: 25, isFraud: true, label: 'FRAUD' },
@@ -313,66 +236,4 @@ export const INITIAL_TRAINING_DATASET: TrainingDataRow[] = [
   { id: 'TR-10', amount: 38.20, hourOfDay: 12, velocity5m: 1, locationDevKm: 2, merchantCategory: 'Food & Dining', deviceTrustScore: 96, isFraud: false, label: 'LEGITIMATE' },
   { id: 'TR-11', amount: 9400.00, hourOfDay: 1, velocity5m: 7, locationDevKm: 8900, merchantCategory: 'Crypto Exchange', deviceTrustScore: 8, isFraud: true, label: 'FRAUD' },
   { id: 'TR-12', amount: 62.00, hourOfDay: 18, velocity5m: 1, locationDevKm: 10, merchantCategory: 'Groceries', deviceTrustScore: 94, isFraud: false, label: 'LEGITIMATE' }
-];
-
-// Schema definitions from fraud_detection.sql
-export const DATABASE_SCHEMA: SQLTableInfo[] = [
-  {
-    name: 'transactions',
-    description: 'Stores incoming financial transactions with calculated anomaly risk scores and fraud flags.',
-    rowCount: 1420,
-    columns: [
-      { name: 'id', type: 'VARCHAR(64)', key: 'PRIMARY KEY' },
-      { name: 'user_id', type: 'VARCHAR(64)', key: 'FOREIGN KEY' },
-      { name: 'amount', type: 'DECIMAL(12,2)' },
-      { name: 'category', type: 'VARCHAR(64)' },
-      { name: 'merchant', type: 'VARCHAR(128)' },
-      { name: 'location_city', type: 'VARCHAR(64)' },
-      { name: 'risk_score', type: 'INT' },
-      { name: 'is_fraud', type: 'BOOLEAN' },
-      { name: 'status', type: 'VARCHAR(24)' },
-      { name: 'created_at', type: 'TIMESTAMP' }
-    ]
-  },
-  {
-    name: 'fraud_alerts',
-    description: 'Triggered notifications for transactions exceeding configured threshold limits.',
-    rowCount: 215,
-    columns: [
-      { name: 'id', type: 'VARCHAR(64)', key: 'PRIMARY KEY' },
-      { name: 'transaction_id', type: 'VARCHAR(64)', key: 'FOREIGN KEY' },
-      { name: 'severity', type: 'VARCHAR(16)' },
-      { name: 'status', type: 'VARCHAR(24)' },
-      { name: 'risk_score', type: 'INT' },
-      { name: 'trigger_reasons', type: 'TEXT' },
-      { name: 'created_at', type: 'TIMESTAMP' }
-    ]
-  },
-  {
-    name: 'fraud_predictions',
-    description: 'Stores ML probability distributions, feature weights, and model inference traces.',
-    rowCount: 1420,
-    columns: [
-      { name: 'id', type: 'VARCHAR(64)', key: 'PRIMARY KEY' },
-      { name: 'transaction_id', type: 'VARCHAR(64)', key: 'FOREIGN KEY' },
-      { name: 'fraud_prob', type: 'DECIMAL(5,4)' },
-      { name: 'confidence', type: 'DECIMAL(5,2)' },
-      { name: 'model_version', type: 'VARCHAR(32)' },
-      { name: 'inference_ms', type: 'INT' }
-    ]
-  },
-  {
-    name: 'system_configurations',
-    description: 'Configuration settings defining threshold boundaries and algorithm parameters.',
-    rowCount: 8,
-    columns: [
-      { name: 'version', type: 'INT', key: 'PRIMARY KEY' },
-      { name: 'risk_threshold_low', type: 'INT' },
-      { name: 'risk_threshold_high', type: 'INT' },
-      { name: 'max_single_amount', type: 'DECIMAL(12,2)' },
-      { name: 'velocity_limit_5min', type: 'INT' },
-      { name: 'feature_weights_json', type: 'JSON' },
-      { name: 'updated_by', type: 'VARCHAR(64)' }
-    ]
-  }
 ];

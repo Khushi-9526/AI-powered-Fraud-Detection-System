@@ -16,27 +16,21 @@ import {
   Check
 } from 'lucide-react';
 import {
-  AuthSession,
-  EnrollmentResult,
   bootstrapAdminAccount,
   checkBootstrapStatus,
   generateTotpForSecret,
   loginAccount,
   registerCardholderAccount
-} from '../../services/authClient';
+} from '../../services/authClient.js';
 
-interface Props {
-  onLogin: (session: AuthSession) => void;
-}
-
-export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
-  const [selectedPortal, setSelectedPortal] = useState<'ADMIN' | 'USER'>('USER');
-  const [mode, setMode] = useState<'SIGN_IN' | 'ENROLL'>('SIGN_IN');
-  const [loginStep, setLoginStep] = useState<'CREDENTIALS' | 'OTP'>('CREDENTIALS');
+export const LoginPortal = ({ onLogin }) => {
+  const [selectedPortal, setSelectedPortal] = useState('USER');
+  const [mode, setMode] = useState('SIGN_IN');
+  const [loginStep, setLoginStep] = useState('CREDENTIALS');
 
   // Bootstrap status for one-time Admin claim
-  const [adminInitialized, setAdminInitialized] = useState<boolean>(false);
-  const [statusLoading, setStatusLoading] = useState<boolean>(true);
+  const [adminInitialized, setAdminInitialized] = useState(false);
+  const [statusLoading, setStatusLoading] = useState(true);
 
   // Sign-in form state (no hardcoded passwords)
   const [identifierInput, setIdentifierInput] = useState('');
@@ -47,15 +41,15 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
   const [enrollFullName, setEnrollFullName] = useState('');
   const [enrollAccountNumber, setEnrollAccountNumber] = useState('');
   const [enrollPassword, setEnrollPassword] = useState('');
-  const [enrolledProfile, setEnrolledProfile] = useState<EnrollmentResult | null>(null);
-  const [liveEnrolledTotp, setLiveEnrolledTotp] = useState<string>('');
-  const [copiedSecret, setCopiedSecret] = useState<boolean>(false);
+  const [enrolledProfile, setEnrolledProfile] = useState(null);
+  const [liveEnrolledTotp, setLiveEnrolledTotp] = useState('');
+  const [copiedSecret, setCopiedSecret] = useState(false);
 
   // TOTP step state (no hardcoded bypass code)
-  const [otpDigits, setOtpDigits] = useState<string[]>(['', '', '', '', '', '']);
-  const [otpTimer, setOtpTimer] = useState<number>(30 - (Math.floor(Date.now() / 1000) % 30));
-  const [formError, setFormError] = useState<string | null>(null);
-  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
+  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
+  const [otpTimer, setOtpTimer] = useState(30 - (Math.floor(Date.now() / 1000) % 30));
+  const [formError, setFormError] = useState(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -89,7 +83,7 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
     return () => clearInterval(interval);
   }, [enrolledProfile]);
 
-  const handlePortalSwitch = (portal: 'ADMIN' | 'USER') => {
+  const handlePortalSwitch = (portal) => {
     setSelectedPortal(portal);
     setFormError(null);
     setLoginStep('CREDENTIALS');
@@ -101,13 +95,13 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
     }
   };
 
-  const handleEnrollSubmit = async (e: React.FormEvent) => {
+  const handleEnrollSubmit = async (e) => {
     e.preventDefault();
     setFormError(null);
     setIsSubmitting(true);
 
     try {
-      let result: EnrollmentResult;
+      let result;
       if (selectedPortal === 'ADMIN') {
         result = await bootstrapAdminAccount(enrollUsername, enrollFullName, enrollPassword);
         setAdminInitialized(true);
@@ -124,14 +118,14 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
       setIdentifierInput(result.username);
       setPasswordInput(enrollPassword);
       setEnrollPassword('');
-    } catch (err: any) {
+    } catch (err) {
       setFormError(err?.message || 'Account enrollment failed.');
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleProceedToOtp = (e: React.FormEvent) => {
+  const handleProceedToOtp = (e) => {
     e.preventDefault();
     setFormError(null);
     if (!identifierInput.trim() || !passwordInput) {
@@ -142,7 +136,7 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
     setLoginStep('OTP');
   };
 
-  const handleOtpChange = (index: number, value: string) => {
+  const handleOtpChange = (index, value) => {
     const numeric = value.replace(/\D/g, '');
     if (numeric.length > 1) {
       const chars = numeric.slice(0, 6).split('');
@@ -167,13 +161,13 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
     }
   };
 
-  const handleOtpKeyDown = (index: number, e: React.KeyboardEvent<HTMLInputElement>) => {
+  const handleOtpKeyDown = (index, e) => {
     if (e.key === 'Backspace' && !otpDigits[index] && index > 0) {
       document.getElementById(`otp-input-${index - 1}`)?.focus();
     }
   };
 
-  const handleVerifyOtp = async (e?: React.FormEvent) => {
+  const handleVerifyOtp = async (e) => {
     if (e) e.preventDefault();
     const enteredCode = otpDigits.join('');
 
@@ -189,7 +183,7 @@ export const LoginPortal: React.FC<Props> = ({ onLogin }) => {
       setPasswordInput('');
       setEnrolledProfile(null);
       onLogin(session);
-    } catch (err: any) {
+    } catch (err) {
       setFormError(err?.message || 'Authentication failed. Check your credentials and TOTP code.');
     } finally {
       setIsSubmitting(false);

@@ -1,30 +1,11 @@
 import React, { useState } from 'react';
-import { SystemConfig, Transaction, FraudAlert, AlgorithmModel, ModelFeedback } from '../../types/fraud';
-import { SystemConfiguration } from './SystemConfiguration';
-import { DetectionReports } from './DetectionReports';
-import { AlgorithmManagement } from './AlgorithmManagement';
-import { CaseCollaborationPanel } from './CaseCollaborationPanel';
+import { SystemConfiguration } from './SystemConfiguration.jsx';
+import { DetectionReports } from './DetectionReports.jsx';
+import { AlgorithmManagement } from './AlgorithmManagement.jsx';
+import { CaseCollaborationPanel } from './CaseCollaborationPanel.jsx';
 import { Sliders, BarChart3, Cpu, Users } from 'lucide-react';
 
-interface Props {
-  systemConfig: SystemConfig;
-  transactions: Transaction[];
-  alerts: FraudAlert[];
-  models: AlgorithmModel[];
-  activeModel: AlgorithmModel;
-  feedbacks: ModelFeedback[];
-  currentAdminName: string;
-  authToken?: string;
-  backendConnected?: boolean;
-  onSaveConfig: (config: SystemConfig) => void;
-  onResetDefaults: () => void;
-  onAddFeedback: (feedback: Omit<ModelFeedback, 'id' | 'timestamp'>) => void;
-  onUpdateTransactionStatus: (txId: string, status: Transaction['status']) => void;
-  onUpdateActiveModel: (model: AlgorithmModel) => void;
-  onAddNewModel: (model: AlgorithmModel) => void;
-}
-
-export const AdminDashboard: React.FC<Props> = ({
+export const AdminDashboard = ({
   systemConfig,
   transactions,
   alerts,
@@ -41,7 +22,7 @@ export const AdminDashboard: React.FC<Props> = ({
   onUpdateActiveModel,
   onAddNewModel
 }) => {
-  const [activeTab, setActiveTab] = useState<'REPORTS' | 'COLLAB' | 'CONFIG' | 'ALGORITHM'>('REPORTS');
+  const [activeTab, setActiveTab] = useState('REPORTS');
 
   return (
     <div className="space-y-4">

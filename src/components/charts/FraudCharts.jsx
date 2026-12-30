@@ -1,15 +1,10 @@
 import React from 'react';
-import { Transaction, ConfusionMatrix } from '../../types/fraud';
 
-interface CategoryChartProps {
-  transactions: Transaction[];
-}
-
-export const CategoryBarChart: React.FC<CategoryChartProps> = ({ transactions }) => {
+export const CategoryBarChart = ({ transactions }) => {
   const fraudTxs = transactions.filter(t => t.isFraud || t.status === 'FLAGGED' || t.status === 'BLOCKED');
-  
+
   // Aggregate by category
-  const categoryCounts: { [cat: string]: { count: number; totalAmount: number } } = {};
+  const categoryCounts = {};
   fraudTxs.forEach(tx => {
     if (!categoryCounts[tx.category]) {
       categoryCounts[tx.category] = { count: 0, totalAmount: 0 };
@@ -68,7 +63,7 @@ export const CategoryBarChart: React.FC<CategoryChartProps> = ({ transactions })
   );
 };
 
-export const RiskDistributionHistogram: React.FC<{ transactions: Transaction[] }> = ({ transactions }) => {
+export const RiskDistributionHistogram = ({ transactions }) => {
   const bins = [
     { label: '0-25 (Low/Safe)', count: 0, color: 'bg-emerald-500', barColor: '#10B981' },
     { label: '26-50 (Guarded)', count: 0, color: 'bg-teal-500', barColor: '#0D9488' },
@@ -130,7 +125,7 @@ export const RiskDistributionHistogram: React.FC<{ transactions: Transaction[] }
   );
 };
 
-export const FraudTrendTimeline: React.FC<{ transactions: Transaction[] }> = ({ transactions }) => {
+export const FraudTrendTimeline = ({ transactions }) => {
   const currentTotal = transactions.length;
   const currentFraud = transactions.filter(t => t.isFraud || t.status === 'BLOCKED' || t.status === 'FLAGGED').length;
 
@@ -172,7 +167,6 @@ export const FraudTrendTimeline: React.FC<{ transactions: Transaction[] }> = ({ 
       <div className="relative h-48 w-full pt-6 pb-1 border-b border-slate-200">
         <div className="h-full w-full flex items-end gap-1 sm:gap-2">
           {timeBuckets.map((bucket, idx) => {
-            // Stacked bar heights safely calculated
             const totalPct = Math.min(100, Math.max(12, Math.round((bucket.total / maxTotal) * 100)));
             const fraudRatio = bucket.total > 0 ? bucket.fraud / bucket.total : 0;
             const fraudPctOfBar = Math.min(100, Math.round(fraudRatio * 100));
@@ -182,30 +176,25 @@ export const FraudTrendTimeline: React.FC<{ transactions: Transaction[] }> = ({ 
                 key={idx}
                 className="flex-1 min-w-0 flex flex-col items-center h-full justify-end relative group cursor-pointer"
               >
-                {/* Clean hover tooltip that stays inside layout */}
                 <div className="absolute -top-7 left-1/2 -translate-x-1/2 opacity-0 group-hover:opacity-100 transition-opacity bg-slate-900 text-white text-[10px] font-mono py-1 px-2 rounded-md shadow-lg pointer-events-none z-30 whitespace-nowrap">
                   {bucket.time}: {bucket.total} total · {bucket.fraud} fraud
                 </div>
 
-                {/* Fraud count pill above bar if fraud > 0 */}
                 {bucket.fraud > 0 && (
                   <span className="text-[10px] font-mono font-bold text-rose-600 mb-1 leading-none">
                     {bucket.fraud}
                   </span>
                 )}
 
-                {/* Stacked bar container */}
                 <div
                   className="w-full max-w-[42px] bg-slate-100 rounded-t-md overflow-hidden flex flex-col justify-end transition-all duration-300"
                   style={{ height: `${totalPct}%` }}
                 >
-                  {/* Top segment: Normal Volume */}
                   <div
                     className="w-full bg-teal-600/80 group-hover:bg-teal-600 transition-colors"
                     style={{ height: `${100 - fraudPctOfBar}%` }}
                   />
 
-                  {/* Bottom segment: Flagged Fraud */}
                   {fraudPctOfBar > 0 && (
                     <div
                       className="w-full bg-rose-500 group-hover:bg-rose-600 transition-colors"
@@ -214,7 +203,6 @@ export const FraudTrendTimeline: React.FC<{ transactions: Transaction[] }> = ({ 
                   )}
                 </div>
 
-                {/* Time label */}
                 <span className="text-[11px] text-slate-700 font-mono mt-1.5 font-semibold truncate w-full text-center block">
                   {bucket.time}
                 </span>
@@ -227,7 +215,7 @@ export const FraudTrendTimeline: React.FC<{ transactions: Transaction[] }> = ({ 
   );
 };
 
-export const ConfusionMatrixDisplay: React.FC<{ matrix: ConfusionMatrix }> = ({ matrix }) => {
+export const ConfusionMatrixDisplay = ({ matrix }) => {
   return (
     <div className="p-4 bg-slate-50 text-slate-900 rounded-2xl border border-slate-200 shadow-xs">
       <div className="flex items-center justify-between mb-3">
